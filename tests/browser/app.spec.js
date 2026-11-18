@@ -7,6 +7,9 @@ test('the welcome page shows the running version and opens accessible release no
   const {version} = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   await page.setViewportSize({width:1100,height:800});
   await page.goto('/');
+  const credits=page.getByRole('contentinfo',{name:'Créditos de TRAMA-QDA'});
+  await expect(credits).toContainText('Dr. Esteban Cofré-Morales / Departamento de Ciencias Sociales y Humanidades');
+  await expect(credits).toContainText('fines académicos y pedagógicos, bajo autorización de uso exclusivo por el autor');
   await expect(page.getByText(`Versión ${version}`,{exact:true})).toBeVisible();
   const trigger=page.getByRole('button',{name:'Novedades',exact:true});
   const notes=page.getByRole('dialog',{name:'Novedades de TRAMA-QDA'});
@@ -30,6 +33,7 @@ test('the welcome page shows the running version and opens accessible release no
   await expect(notes).toBeHidden();
   await expect(trigger).toBeFocused();
   await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
+  await expect(credits).toBeVisible();
   await page.getByRole('link',{name:'TRAMA-QDA, inicio'}).click();
   await expect(trigger).toBeVisible();
 });
@@ -81,6 +85,7 @@ test('manual workflow, traceability, focused prompt, map, backup and persistence
   await expect(page.locator('#prompt-output')).not.toContainText('Cuando conocemos a alguien');
   await page.getByRole('button',{name:'Mapa de relaciones',exact:false}).first().click();
   const map=await createMapWindow(page);
+  await expect(map.getByRole('contentinfo',{name:'Créditos de TRAMA-QDA'})).toBeInViewport();
   await expect(map.locator('.map-edge')).toHaveCount(4);
   await map.getByRole('button',{name:'Ajustar a pantalla'}).click();
   if(process.env.TRAMA_SCREENSHOTS) await page.screenshot({path:join(process.env.TRAMA_SCREENSHOTS,'trama-desktop.png'),fullPage:true});

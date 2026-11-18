@@ -1,5 +1,7 @@
 # TRAMA-QDA
 
+**Créditos:** Dr. Esteban Cofré-Morales / Departamento de Ciencias Sociales y Humanidades. Aplicación desarrollada con fines académicos y pedagógicos, bajo autorización de uso exclusivo por el autor.
+
 Aplicación web de análisis cualitativo **manual y sin API de IA**. Diseñada para uso individual, con trazabilidad entre categorías, códigos, citas y entrevistas.
 
 **Solo para PC:** se usa desde un navegador de escritorio, con ratón y teclado. Ancho de ventana mínimo: 1100 píxeles. No incluye interfaz ni funciones específicas para móviles.
