@@ -8,7 +8,7 @@ import '@fontsource/libre-baskerville/latin-400-italic.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import { createElement, FileText, Tags, Quote, GitBranch, SquarePen, ClipboardCheck, History, Plus, Download, Upload, Undo2, Settings2, Pencil, Trash2, X, Check, Copy, FolderOpen, HelpCircle, Maximize2, Network, Link2, Clock, CircleAlert } from 'lucide';
 import brandMark from './assets/trama-qda-mark.svg?inline';
-import { uid, now, colors, relationTypes, escapeHTML as e, project, log, paragraphs, location, addQuote, validateProject, codePath, promptText, promptManifest, exportPrompt, stageExternalResults, verifyExternalProposal, decideExternalResult, csv, demoProject, updateResearchBank, mapScopeNodes, mapScopeLabel } from './domain.js';
+import { uid, now, colors, relationTypes, escapeHTML as e, project, log, paragraphs, location, addQuote, deleteDocument, deleteCode, deleteCategory, mergeCodes, validateProject, codePath, promptText, promptManifest, exportPrompt, stageExternalResults, verifyExternalProposal, decideExternalResult, csv, demoProject, updateResearchBank, mapScopeNodes, mapScopeLabel } from './domain.js';
 import { openDB, listProjects, saveProject, storageLabel, projectFileState, refreshProjectFileState, connectProjectFile, reconnectProjectFile } from './storage.js';
 import { autoLayout, mapLayouts, scopedEdges, mapSignature, edgeGeometry } from './map-layout.js';
 import { codebookFormats, exportCodebook } from './codebook-export.js';
@@ -117,7 +117,7 @@ function setOfflineState(state) {
   document.querySelectorAll('[data-offline-state]').forEach(element => { element.textContent = offlineLabels[state]; });
   if (state === 'error') notify('No se pudo preparar el uso sin conexión. Comprueba tu conexión y recarga la aplicación.', true);
 }
-async function mutate(action, { recordUndo = true } = {}) {
+async function mutate(action, { recordUndo = true, preserveLayoutHistory = false } = {}) {
   if (saving) throw new Error('Espera a que termine el guardado anterior.');
   saving = true;
   updateSaveState();
@@ -125,14 +125,20 @@ async function mutate(action, { recordUndo = true } = {}) {
   const next = structuredClone(current);
   try {
     action(next);
+    const actionLabel = next.history.at(-1)?.action || 'Último cambio';
+    const changedLayouts = [];
     for (const map of next.savedMaps || []) {
       const nodes = mapScopeNodes(next, map.scope);
       const beforeMap = (before.savedMaps || []).find(m => m.id === map.id);
       const beforeNodes = beforeMap ? mapScopeNodes(before, beforeMap.scope) : [];
       const sigBefore = mapSignature(beforeNodes, scopedEdges(before, new Set(beforeNodes.map(n => n.id))));
       const sigAfter = mapSignature(nodes, scopedEdges(next, new Set(nodes.map(n => n.id))));
-      if (map.mapLayout && sigBefore !== sigAfter) map.mapLayout.routes = {};
+      if (map.mapLayout && sigBefore !== sigAfter) {
+        if (preserveLayoutHistory && beforeMap?.mapLayout) changedLayouts.push({mapId:map.id, mapLayout:beforeMap.mapLayout});
+        map.mapLayout.routes = {};
+      }
     }
+    if (changedLayouts.length) log(next, 'Rutas de mapa anteriores', JSON.stringify(changedLayouts));
     validateProject(next);
     const saved = await saveProject(next, current.updatedAt);
     current = saved;
@@ -141,7 +147,7 @@ async function mutate(action, { recordUndo = true } = {}) {
     if (recordUndo) {
       undoSnapshot = before;
       undoProjectId = saved.id;
-      undoAction = saved.history.at(-1)?.action || 'Último cambio';
+      undoAction = actionLabel;
     } else {
       undoSnapshot = undefined;
       undoProjectId = undefined;
@@ -217,7 +223,7 @@ function render() {
 }
 function tabActions() {
   if (tab === 'documents') return button('paste-document', 'Pegar entrevista') + button('import-document', '↑ Importar TXT / DOCX', 'primary');
-  if (tab === 'book') return `<div class="actions" role="group" aria-label="Exportación del libro de códigos"><label><span class="sr-only">Formato del libro de códigos</span><select id="book-format">${options(codebookFormats, bookFormat)}</select></label>${button('export-book', 'Exportar libro', '', exportingBook ? 'disabled' : '')}</div>` + button('new-category', '+ Categoría') + button('new-code', '+ Código', 'primary');
+  if (tab === 'book') return `<div class="actions" role="group" aria-label="Exportación del libro de códigos"><label><span class="sr-only">Formato del libro de códigos</span><select id="book-format">${options(codebookFormats, bookFormat)}</select></label>${button('export-book', 'Exportar libro', '', exportingBook ? 'disabled' : '')}</div>` + button('merge-codes', 'Fusionar códigos', '', current.codes.length < 2 ? 'disabled' : '') + button('new-category', '+ Categoría') + button('new-code', '+ Código', 'primary');
   if (tab === 'quotes') return button('export-quotes', '↓ Matriz CSV') + button('export-report', '↓ Insertos HTML', 'primary');
   if (tab === 'map') return button('new-map', '+ Crear mapa', 'primary');
   if (tab === 'review' || tab === 'prompts') return button('import-results', '↑ Importar resultados JSON', 'primary');
@@ -240,7 +246,7 @@ function documentsView() {
   const matching = documentSearch.trim().toLocaleLowerCase();
   return `<div class="reading-layout">
     <aside class="document-list"><h3>Corpus <span>${current.documents.length}</span></h3>${current.documents.map(d => `<button type="button" data-action="select-document" data-id="${d.id}" class="document-item ${d.id === docId ? 'selected' : ''}"><strong>${e(d.name)}</strong><small>${paragraphs(d).length} párrafos · ${current.quotes.filter(q => q.documentId === d.id).length} citas</small></button>`).join('')}</aside>
-    <div class="source-panel"><div class="source-toolbar"><strong>${e(doc.name)}</strong><label class="search"><span class="sr-only">Buscar en documento</span><input id="document-search" type="search" placeholder="Buscar en el texto…" value="${e(documentSearch)}"></label></div><div class="transcript" id="transcript" data-document="${doc.id}">${parts.filter(part => !matching || part.text.toLocaleLowerCase().includes(matching)).map(part => {
+    <div class="source-panel"><div class="source-toolbar"><strong>${e(doc.name)}</strong><label class="search"><span class="sr-only">Buscar en documento</span><input id="document-search" type="search" placeholder="Buscar en el texto…" value="${e(documentSearch)}"></label>${button('delete-document','Eliminar documento','quiet danger',`data-id="${doc.id}"`)}</div><div class="transcript" id="transcript" data-document="${doc.id}">${parts.filter(part => !matching || part.text.toLocaleLowerCase().includes(matching)).map(part => {
       const quotes = current.quotes.filter(q => q.documentId === docId && q.end > part.start && q.start < part.end);
       return `<div class="paragraph-row"><span class="paragraph-number" title="Párrafo ${part.number}">${part.number}</span><p data-start="${part.start}" data-end="${part.end}">${highlightText(doc.text, part, quotes)}</p><span class="paragraph-codes">${[...new Set(quotes.flatMap(q => q.codeIds))].map(id => { const c = findCode(id); return c ? `<button type="button" class="tiny-tag" style="--code-color:${c.color}" data-action="code-quotes" data-id="${c.id}">${e(c.name)}</button>` : ''; }).join('')}</span></div>`;
     }).join('') || '<p class="muted">No hay párrafos que coincidan.</p>'}</div></div>
@@ -298,8 +304,8 @@ function setupSelection() {
 }
 function bookView() {
   if (!current.codes.length && !current.categories.length) return empty('Un libro que crece con tu análisis', 'Crea códigos inductivos o registra tu libro deductivo con definiciones y criterios de inclusión y exclusión.', button('new-code', 'Crear primer código', 'primary'));
-  return `<div class="book-layout"><aside class="category-list"><h3>Categorías mayores</h3>${current.categories.map(c => `<div class="category-entry"><span class="code-dot" style="background:${c.color}"></span><div><strong>${e(c.name)}</strong><p>${e(c.description)}</p><small>${current.codes.filter(code => code.categoryId === c.id).length} códigos</small></div>${button('edit-category', 'Editar', 'quiet', `data-id="${c.id}"`)}</div>`).join('') || '<p class="muted">Todavía no hay categorías. Puedes codificar primero y agrupar después.</p>'}</aside>
-  <div class="code-table"><table><thead><tr><th>Código / jerarquía</th><th>Definición y criterios</th><th>Citas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${current.codes.map(c => `<tr><td><span class="tag" style="--code-color:${c.color}">${e(c.name)}</span><small class="path">${e(codePath(current, c.id))}</small></td><td><p>${e(c.description || 'Sin definición')}</p><small><strong>Incluir:</strong> ${e(c.inclusion || 'Sin definir')}<br><strong>Excluir:</strong> ${e(c.exclusion || 'Sin definir')}</small></td><td>${button('code-quotes', String(current.quotes.filter(q => q.codeIds.includes(c.id)).length), 'count-button', `data-id="${c.id}" aria-label="Ver citas de ${e(c.name)}"`)}</td><td>${button('edit-code', 'Editar', 'quiet', `data-id="${c.id}"`)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="book-layout"><aside class="category-list"><h3>Categorías mayores</h3>${current.categories.map(c => `<div class="category-entry"><span class="code-dot" style="background:${c.color}"></span><div><strong>${e(c.name)}</strong><p>${e(c.description)}</p><small>${current.codes.filter(code => code.categoryId === c.id).length} códigos</small><div class="actions">${button('edit-category', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-category', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar categoría ${e(c.name)}"`)}</div></div></div>`).join('') || '<p class="muted">Todavía no hay categorías. Puedes codificar primero y agrupar después.</p>'}</aside>
+  <div class="code-table"><table><thead><tr><th>Código / jerarquía</th><th>Definición y criterios</th><th>Citas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${current.codes.map(c => `<tr><td><span class="tag" style="--code-color:${c.color}">${e(c.name)}</span><small class="path">${e(codePath(current, c.id))}</small></td><td><p>${e(c.description || 'Sin definición')}</p><small><strong>Incluir:</strong> ${e(c.inclusion || 'Sin definir')}<br><strong>Excluir:</strong> ${e(c.exclusion || 'Sin definir')}</small></td><td>${button('code-quotes', String(current.quotes.filter(q => q.codeIds.includes(c.id)).length), 'count-button', `data-id="${c.id}" aria-label="Ver citas de ${e(c.name)}"`)}</td><td>${button('edit-code', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-code', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar código ${e(c.name)}"`)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function filteredQuotes() {
   return current.quotes.filter(q => (!quoteFilter || q.codeIds.includes(quoteFilter)) && (!categoryFilter || q.codeIds.some(id => findCode(id)?.categoryId === categoryFilter)) && (!researchFilter || (q.researchQuestionIds || []).includes(researchFilter)) && (!quoteSearch || `${q.text} ${q.memo} ${location(current,q)}`.toLocaleLowerCase().includes(quoteSearch.toLocaleLowerCase())));
@@ -348,6 +354,35 @@ function categoryDialog(id) {
       log(p, id ? 'Categoría actualizada' : 'Categoría creada', JSON.stringify(value));
     });
   });
+}
+function mergeDialog() {
+  modal('Fusionar códigos', `<p>Selecciona al menos dos códigos. Puedes conservar uno existente o crear un destino nuevo. Los códigos de origen se retirarán; sus definiciones, criterios, colores y agrupaciones quedarán en la bitácora.</p>
+    <fieldset><legend>Códigos a fusionar</legend>${checklist('sourceIds',current.codes)}</fieldset>
+    <label>Destino<select name="existingId">${options(current.codes,'','Crear código nuevo')}</select></label>
+    ${input('Nombre del destino nuevo','name')}${textarea('Definición del destino nuevo','description')}${textarea('Criterios de inclusión del destino nuevo','inclusion')}${textarea('Criterios de exclusión del destino nuevo','exclusion')}
+    <p id="merge-impact" role="status"></p><p class="muted">Las citas y relaciones se trasladarán sin duplicar asignaciones. Los subcódigos pasarán al destino. Las posiciones de origen se guardarán en la bitácora y las rutas de mapas afectados se descartarán; podrás volver a organizarlos. El destino nuevo hereda categoría, padre y color del primer código. Las solicitudes históricas, las relaciones internas o duplicadas y las agrupaciones incompatibles bloquean la fusión.</p>
+    <label><input type="checkbox" name="confirm" required> Confirmo la fusión y sus efectos indicados arriba.</label>`, async form => {
+    const sourceIds = form.getAll('sourceIds');
+    const destination = {existingId:form.get('existingId'),name:form.get('name'),description:form.get('description'),inclusion:form.get('inclusion'),exclusion:form.get('exclusion')};
+    await mutate(p => mergeCodes(p,sourceIds,destination), {preserveLayoutHistory:true});
+    quoteFilter = ''; categoryFilter = '';
+    notify('Códigos fusionados. Los metadatos de origen están en la bitácora.');
+  }, 'Fusionar códigos');
+  const form = dialog.querySelector('form');
+  const updateImpact = () => {
+    const data = new FormData(form);
+    const ids = new Set(data.getAll('sourceIds'));
+    if (data.get('existingId')) ids.add(data.get('existingId'));
+    const names = current.codes.filter(c => ids.has(c.id)).map(c => c.name);
+    const quotes = current.quotes.filter(q => q.codeIds.some(id => ids.has(id))).length;
+    const relations = current.relations.filter(r => ids.has(r.source) || ids.has(r.target)).length;
+    const destination = current.codes.find(c => c.id === data.get('existingId'));
+    dialog.querySelector('#merge-impact').textContent = `${names.length} códigos: ${names.join(', ') || 'ninguno'}. Destino: ${destination?.name || data.get('name') || 'nuevo código sin nombre'}. Afecta ${quotes} citas y ${relations} relaciones.`;
+    form.elements.confirm.checked = false;
+  };
+  form.addEventListener('change', event => { if (event.target.name !== 'confirm') updateImpact(); });
+  form.addEventListener('input', event => { if (event.target.name === 'name') updateImpact(); });
+  updateImpact();
 }
 function projectDialog(edit = false) {
   const bank=edit?activeResearch():[];
@@ -881,8 +916,21 @@ const actions = {
   'undo':undoLastAction,
   'import-document':importDocument, 'paste-document':pasteDocument,
   'select-document':id=>{docId=id;selection=null;documentSearch='';render();},
+  'delete-document':id=>{
+    const doc = current.documents.find(d=>d.id===id);
+    const quotes = current.quotes.filter(q=>q.documentId===id);
+    const quoteIds = new Set(quotes.map(q=>q.id));
+    const relations = current.relations.filter(r=>r.quoteIds.some(q=>quoteIds.has(q))).length;
+    modal('Eliminar documento', `<p>Se eliminará <strong>${e(doc.name)}</strong>, su texto y ${quotes.length} citas; se retirarán sus respaldos de ${relations} relaciones. Los códigos y relaciones permanecerán. Las rutas de mapas afectados se descartarán y quedarán registradas en la bitácora. Las solicitudes o revisiones históricas vinculadas impiden esta acción.</p><p>Descarga un respaldo antes de continuar.</p>`, async()=>{
+      await mutate(p=>deleteDocument(p,id), {preserveLayoutHistory:true});
+      docId=undefined;selection=null;documentSearch='';render();
+    },'Eliminar documento');
+  },
   'new-code':()=>codeDialog(), 'edit-code':codeDialog,
   'new-category':()=>categoryDialog(), 'edit-category':categoryDialog,
+  'delete-code':id=>modal('Eliminar código', `<p>Se eliminará <strong>${e(findCode(id).name)}</strong> y su posición en mapas. Las posiciones y rutas afectadas quedarán en la bitácora. Se bloquea si tiene citas, categoría, jerarquía, relaciones o referencias históricas.</p>`,async()=>{await mutate(p=>deleteCode(p,id),{preserveLayoutHistory:true}); if(quoteFilter===id)quoteFilter='';},'Eliminar código'),
+  'delete-category':id=>modal('Eliminar categoría', `<p>Se eliminará <strong>${e(current.categories.find(c=>c.id===id).name)}</strong>. Sus ${current.codes.filter(c=>c.categoryId===id).length} códigos conservarán sus citas y quedarán sin categoría. Las relaciones y mapas de esta categoría impiden su eliminación. Las posiciones y rutas afectadas quedarán en la bitácora.</p>`,async()=>{await mutate(p=>deleteCategory(p,id),{preserveLayoutHistory:true});if(categoryFilter===id)categoryFilter='';},'Eliminar categoría'),
+  'merge-codes':mergeDialog,
   'go-documents':()=>{tab='documents';render();},'go-book':()=>{tab='book';render();},
   'code-quotes':id=>{quoteFilter=id;categoryFilter='';quoteSearch='';tab='quotes';render();},
   'source':showSource,'edit-quote':editQuote,

@@ -26,6 +26,39 @@ async function localProjects(page) {
   }));
 }
 
+test('deletion and merge persist in the connected project file', async ({page,context}) => {
+  await serveBuild(context);
+  await page.goto('https://trama-local.test/');
+  await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('operations.trama',{create:true});
+  });
+  await page.getByText('Archivo del proyecto .trama',{exact:true}).click();
+  await page.getByRole('button',{name:'Guardar en archivo .trama'}).click();
+  await expect(page.locator('#save-state')).toContainText('Guardado en navegador y archivo');
+  await page.getByRole('button',{name:'Eliminar documento'}).click();
+  await page.locator('#dialog').getByRole('button',{name:'Eliminar documento'}).click();
+  await page.getByRole('button',{name:'Libro de códigos',exact:true}).click();
+  for (const name of ['Local A','Local B']) {
+    await page.getByRole('button',{name:'+ Código',exact:true}).click();
+    await page.getByLabel('Nombre del código').fill(name);
+    await page.locator('#dialog').getByRole('button',{name:'Guardar',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'Fusionar códigos'}).click();
+  const dialog=page.locator('#dialog');
+  await dialog.getByLabel('Local A',{exact:true}).check();
+  await dialog.getByLabel('Local B',{exact:true}).check();
+  await dialog.getByLabel('Nombre del destino nuevo').fill('Local fusionado');
+  await dialog.getByLabel('Confirmo la fusión y sus efectos indicados arriba.').check();
+  await dialog.getByRole('button',{name:'Fusionar códigos'}).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const root=await navigator.storage.getDirectory();
+    const handle=await root.getFileHandle('operations.trama');
+    const project=JSON.parse(await (await handle.getFile()).text());
+    return project.documents.length === 0 && project.quotes.length === 0 && project.codes.some(c=>c.name==='Local fusionado') && !project.codes.some(c=>c.name==='Local A');
+  })).toBe(true);
+});
+
 test('local project file saves changes, detects external edits and can be restored', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

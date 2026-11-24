@@ -1,11 +1,114 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project, demoProject, validateProject, addQuote, paragraphs, location, codePath, promptText, promptManifest, exportPrompt, stageExternalResults, decideExternalResult, verifyExternalProposal, csv, escapeHTML, updateResearchBank, mapScopeNodes, mapScopeLabel } from '../src/domain.js';
+import { project, demoProject, validateProject, addQuote, deleteDocument, deleteCode, deleteCategory, mergeCodes, paragraphs, location, codePath, promptText, promptManifest, exportPrompt, stageExternalResults, decideExternalResult, verifyExternalProposal, csv, escapeHTML, updateResearchBank, mapScopeNodes, mapScopeLabel } from '../src/domain.js';
 import { autoLayout, mapLayouts, scopedEdges, edgeGeometry } from '../src/map-layout.js';
 
 function config(p, overrides = {}) {
   return { question:'¿Cómo coordinan?',mode:'Inductiva',operation:'Codificar',scope:'quotes',budget:5,codeIds:p.codes.map(c=>c.id),quoteIds:[p.quotes[0].id],documentIds:[], ...overrides };
 }
+function savedPrompt(p) {
+  const c=config(p);
+  p.prompts.push({id:'prompt-test',text:promptText(p,c),question:c.question,createdAt:p.createdAt,scope:c.scope,mode:c.mode,operation:c.operation,manifest:promptManifest(p,c)});
+}
+test('document deletion removes citations and relation evidence but blocks historical references',()=>{
+  const p=demoProject(),doc=p.documents[0], ids=p.quotes.map(q=>q.id);
+  deleteDocument(p,doc.id);
+  assert.equal(p.documents.length,0);
+  assert.equal(p.quotes.length,0);
+  assert.equal(p.codes.length,2);
+  assert.deepEqual(p.relations[0].quoteIds,[]);
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+  const blocked=demoProject();savedPrompt(blocked);
+  const before=structuredClone(blocked);
+  assert.throws(()=>deleteDocument(blocked,blocked.documents[0].id),/histórica/);
+  assert.deepEqual(blocked,before);
+  const review=demoProject();
+  review.externalReviews=[{id:'review',promptId:'prompt-test',createdAt:review.createdAt,items:[{id:'item',status:'accepted',reason:'',proposal:{},appliedQuoteId:review.quotes[0].id}]}];
+  assert.throws(()=>deleteDocument(review,review.documents[0].id),/histórica/);
+  assert.equal(ids.length,2);
+});
+test('code deletion blocks links and category deletion preserves codes and blocks maps or relations',()=>{
+  const p=demoProject(), code=p.codes[0], category=p.categories[0];
+  assert.throws(()=>deleteCode(p,code.id),/vínculos/);
+  const grouped=demoProject();grouped.quotes=[];grouped.relations=[];
+  assert.throws(()=>deleteCode(grouped,grouped.codes[0].id),/categoría/);
+  p.relations[0].source=category.id;
+  assert.throws(()=>deleteCategory(p,category.id),/relaciones|mapas/);
+  p.relations=[];
+  p.savedMaps=[{id:'map',name:'Mapa',scope:{type:'category',id:category.id},positions:{},createdAt:p.createdAt,updatedAt:p.updatedAt}];
+  assert.throws(()=>deleteCategory(p,category.id),/mapas/);
+  p.savedMaps=[];
+  deleteCategory(p,category.id);
+  assert.ok(p.codes.every(c=>c.categoryId===null));
+  assert.equal(p.quotes.length,2);
+  p.quotes=[];
+  p.codes[1].parentId=code.id;
+  assert.throws(()=>deleteCode(p,code.id),/jerarquía/);
+  assert.throws(()=>deleteCode(p,p.codes[1].id),/jerarquía/);
+  p.codes[1].parentId=null;
+  deleteCode(p,code.id);
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+});
+test('merge into existing code remaps and deduplicates quotes and links, preserving source metadata',()=>{
+  const p=demoProject(), [a,b]=p.codes;
+  p.relations=[];
+  const other={...a,id:'other',name:'Otro',categoryId:null};p.codes.push(other);
+  p.codes.push({...a,id:'child',name:'Hijo',parentId:b.id});
+  p.quotes[0].codeIds=[a.id,b.id];
+  p.relations.push({id:'relation',source:b.id,target:other.id,type:'relacionado',memo:'Interpretación',quoteIds:[p.quotes[0].id]});
+  p.positions[b.id]={x:20,y:30};
+  mergeCodes(p,[a.id,b.id],{existingId:a.id});
+  assert.deepEqual(p.quotes[0].codeIds,[a.id]);
+  assert.equal(p.relations[0].source,a.id);
+  assert.equal(p.relations[0].memo,'Interpretación');
+  assert.equal(p.codes.find(c=>c.id==='child').parentId,a.id);
+  assert.equal(p.positions[b.id],undefined);
+  assert.ok(p.history.at(-1).detail.includes(b.description));
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+});
+test('merge into new destination preserves common hierarchy and blocks unsafe conflicts atomically',()=>{
+  const p=demoProject(),[a,b]=p.codes;
+  p.relations=[];
+  mergeCodes(p,[a.id,b.id],{name:'Integrado',description:'Nueva definición',inclusion:'Incluye',exclusion:'Excluye'});
+  const target=p.codes.find(c=>c.name==='Integrado');
+  assert.ok(target);
+  assert.equal(target.categoryId,a.categoryId);
+  assert.ok(p.quotes.every(q=>q.codeIds.includes(target.id)));
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+  for (const change of [
+    copy=>{},
+    copy=>{copy.relations=[];copy.codes[1].parentId=copy.codes[0].id;},
+    copy=>{copy.relations=[];copy.codes[1].categoryId=null;},
+    copy=>{copy.relations=[];savedPrompt(copy);},
+    copy=>{const [x,y]=copy.codes;copy.relations=[];copy.relations.push({id:'r1',source:x.id,target:copy.categories[0].id,type:'similar',memo:'uno',quoteIds:[]},{id:'r2',source:y.id,target:copy.categories[0].id,type:'similar',memo:'dos',quoteIds:[]});},
+  ]) {
+    const copy=demoProject();change(copy);const before=structuredClone(copy);
+    assert.throws(()=>mergeCodes(copy,copy.codes.map(c=>c.id),{existingId:copy.codes[0].id}));
+    assert.deepEqual(copy,before);
+  }
+});
+test('merge supports more than two sources and a separate existing destination',()=>{
+  const p=demoProject(), [a,b]=p.codes;
+  p.relations=[];
+  const c={...a,id:'code-c',name:'Tercero'};
+  const destination={...a,id:'destination',name:'Destino'};
+  p.codes.push(c,destination);
+  p.quotes[0].codeIds=[a.id,b.id,c.id,destination.id];
+  mergeCodes(p,[a.id,b.id,c.id],{existingId:destination.id});
+  assert.deepEqual(p.quotes[0].codeIds,[destination.id]);
+  assert.deepEqual(p.codes.map(code=>code.id),[destination.id]);
+  assert.equal(JSON.parse(p.history.at(-1).detail).sources.length,4);
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+});
+test('historical code references prevent removal and merging even without current quotes',()=>{
+  const p=demoProject();
+  savedPrompt(p);
+  p.quotes=[];p.relations=[];
+  const before=structuredClone(p);
+  assert.throws(()=>deleteCode(p,p.codes[0].id),/históricas/);
+  assert.throws(()=>mergeCodes(p,p.codes.map(c=>c.id),{name:'Nuevo'}),/histórica/);
+  assert.deepEqual(p,before);
+});
 test('new project and synthetic example validate and survive JSON round trip',()=>{
   assert.equal(validateProject(project('Estudio')).name,'Estudio');
   const p=demoProject();

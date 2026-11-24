@@ -142,6 +142,12 @@ Usa zoom para leer detalles y **Ajustar a pantalla** para encuadrar el conjunto.
 
 El texto importado es inmutable para no desplazar referencias. Los localizadores son párrafos y posiciones en el texto extraído, **no páginas del documento original**. Las categorías de los subcódigos se asignan explícitamente. Los filtros actuales se aplican a las exportaciones de citas.
 
+En **Documentos**, eliminar una entrevista también elimina sus citas y las retira como respaldo de relaciones; los códigos y las relaciones permanecen. La acción se bloquea si una solicitud o revisión histórica hace referencia al documento o a sus citas. Descarga un respaldo antes de eliminar.
+
+En **Libro de códigos**, eliminar una categoría conserva sus códigos sin categoría, pero requiere retirar primero sus relaciones y mapas guardados. Un código solo puede eliminarse si no tiene citas, categoría, padre, subcódigos, relaciones ni referencias históricas. Las posiciones retiradas se registran en la bitácora.
+
+**Fusionar códigos** permite seleccionar dos o más códigos y conservar un destino existente o crear uno nuevo. Las citas y relaciones se trasladan al destino y las asignaciones repetidas se deduplican; los subcódigos se reasignan. El destino nuevo hereda categoría, padre y color del primer código seleccionado. Las definiciones, criterios y posiciones de los orígenes quedan registrados en la bitácora; las rutas de mapas afectados se descartan y pueden organizarse de nuevo. La fusión se bloquea cuando hay solicitudes o revisiones históricas, categorías o padres incompatibles, relaciones internas o relaciones que quedarían duplicadas: resuelve primero los conflictos sin borrar información necesaria.
+
 En **Libro de códigos**, elige CSV, Word o Excel y pulsa **Exportar libro**. Los tres archivos conservan el ID, la ruta, la definición y los criterios del código, y añaden el ID, el fragmento literal y el origen de cada cita vinculada (documento, párrafo y posiciones). Cada vínculo ocupa su propia fila, incluso si una cita pertenece a varios códigos. Los códigos sin citas también aparecen, con las columnas de cita vacías. La descarga se genera en el navegador; no se adjuntan las entrevistas ni se envía el archivo a ningún servicio.
 
 ## Desarrollo local
