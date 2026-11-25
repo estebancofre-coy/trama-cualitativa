@@ -3,6 +3,65 @@ import JSZip from 'jszip';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
+test('delete document and category while preserving their remaining links',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
+  await page.getByRole('button',{name:'Eliminar documento'}).click();
+  const dialog=page.locator('#dialog');
+  await expect(dialog).toContainText('2 citas');
+  await dialog.getByRole('button',{name:'Eliminar documento'}).click();
+  await expect(page.getByText('Empieza por una entrevista')).toBeVisible();
+  await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
+  await page.getByRole('button',{name:'Eliminar categoría Articulación institucional'}).click();
+  await expect(dialog).toContainText('2 códigos');
+  await dialog.getByRole('button',{name:'Eliminar categoría'}).click();
+  await expect(page.getByText('Sin categoría → Coordinación informal')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
+  await expect(page.getByText('Sin categoría → Coordinación informal')).toBeVisible();
+});
+
+test('blocking a linked code leaves it intact',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
+  await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
+  await page.getByRole('button',{name:'Eliminar código Coordinación informal'}).click();
+  const dialog=page.locator('#dialog');
+  await dialog.getByRole('button',{name:'Eliminar código',exact:true}).click();
+  await expect(dialog.locator('.form-error')).toContainText('vínculos');
+  await dialog.getByRole('button',{name:'Cancelar'}).click();
+  await expect(page.locator('#workspace').getByText('Coordinación informal',{exact:true})).toBeVisible();
+});
+
+test('merge new and existing destinations and retain result after reload',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
+  await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
+  for (const name of ['Código A','Código B','Código C']) {
+    await page.getByRole('button',{name:'+ Código',exact:true}).click();
+    await page.getByLabel('Nombre del código').fill(name);
+    await page.locator('#dialog').getByRole('button',{name:'Guardar',exact:true}).click();
+  }
+  const dialog=page.locator('#dialog');
+  await page.getByRole('button',{name:'Fusionar códigos'}).click();
+  await dialog.getByLabel('Código A',{exact:true}).check();
+  await dialog.getByLabel('Código B',{exact:true}).check();
+  await dialog.getByLabel('Nombre del destino nuevo').fill('Código integrado');
+  await dialog.getByLabel('Confirmo la fusión y sus efectos indicados arriba.').check();
+  await dialog.getByRole('button',{name:'Fusionar códigos'}).click();
+  await expect(page.getByText('Código integrado',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Fusionar códigos'}).click();
+  await dialog.getByLabel('Código integrado',{exact:true}).check();
+  await dialog.getByLabel('Código C',{exact:true}).check();
+  await dialog.locator('select[name=existingId]').selectOption({label:'Código C'});
+  await dialog.getByLabel('Confirmo la fusión y sus efectos indicados arriba.').check();
+  await dialog.getByRole('button',{name:'Fusionar códigos'}).click();
+  await expect(page.locator('#workspace').getByText('Código integrado',{exact:true})).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
+  await expect(page.getByText('Código C',{exact:true})).toBeVisible();
+});
+
 test('the welcome page shows the running version and opens accessible release notes',async({page})=>{
   const {version} = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   await page.setViewportSize({width:1100,height:800});
@@ -20,7 +79,9 @@ test('the welcome page shows the running version and opens accessible release no
   await page.keyboard.press('Enter');
   const currentEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:`Versión ${version} En uso`,exact:true})});
   await expect(currentEntry.getByRole('heading')).toBeVisible();
-  await expect(currentEntry.getByRole('listitem').first()).toContainText(/\S/);
+  await expect(currentEntry).toContainText('fusionar dos o más códigos');
+  await expect(currentEntry).toContainText('eliminar una entrevista');
+  await expect(notes.getByRole('heading',{name:'Versión 1.0.1',exact:true})).toBeVisible();
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(notes.getByRole('region',{name:'Historial de versiones'})).toBeFocused();
@@ -254,7 +315,7 @@ test('relationship creation, evidence retrieval and node positions persist',asyn
   await page.mouse.move(box.x+50,box.y+40);
   await page.mouse.down();await page.mouse.move(box.x+100,box.y+100,{steps:5});await page.mouse.up();
   await expect(page.locator('.map-node').first()).not.toHaveAttribute('transform',before);
-  await expect(page.locator('#save-state')).toHaveText('Guardado en este navegador');
+  await expect(page.locator('#save-state')).toHaveText('Solo en este navegador · descarga un respaldo');
   const moved=await page.locator('.map-node').first().getAttribute('transform');
   await page.reload();
   await expect(page.locator('.map-node').first()).toHaveAttribute('transform',moved);
@@ -333,7 +394,7 @@ test('map connects nodes, edits labels, persists automatic layouts and exports c
   await exported.close();
   await page.getByRole('combobox',{name:'Conexiones',exact:true}).selectOption('straight');
   await expect(page.getByRole('combobox',{name:'Conexiones',exact:true})).toHaveValue('straight');
-  await expect(page.locator('#save-state')).toHaveText('Guardado en este navegador');
+  await expect(page.locator('#save-state')).toHaveText('Solo en este navegador · descarga un respaldo');
   await page.reload();
   await expect(page.getByRole('combobox',{name:'Conexiones',exact:true})).toHaveValue('straight');
   expect(errors).toEqual([]);

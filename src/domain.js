@@ -44,6 +44,99 @@ export function addQuote(p, documentId, start, end, codeIds, memo = '', research
   log(p, 'Cita codificada', quote.id);
   return quote;
 }
+function historicalReference(p, ids) {
+  return p.prompts.some(prompt => ids.some(id =>
+    prompt.text.includes(id) || prompt.manifest?.codeIds.includes(id) ||
+    prompt.manifest?.ranges.some(range => range.documentId === id))) ||
+    (p.externalReviews || []).some(batch => batch.items.some(item =>
+      ids.some(id => item.appliedCodeId === id || item.appliedQuoteId === id ||
+        item.proposal?.documentId === id || item.proposal?.code?.existingId === id)));
+}
+function removeNodePositions(p, ids) {
+  const removed = {positions:{}, maps:{}};
+  for (const id of ids) {
+    if (p.positions[id]) { removed.positions[id] = p.positions[id]; delete p.positions[id]; }
+    for (const map of p.savedMaps || []) {
+      if (map.positions[id]) {
+        (removed.maps[map.id] ||= {})[id] = map.positions[id];
+        delete map.positions[id];
+      }
+    }
+  }
+  return removed;
+}
+export function deleteDocument(p, id) {
+  const doc = p.documents.find(d => d.id === id);
+  if (!doc) throw new Error('El documento ya no existe.');
+  const quoteIds = p.quotes.filter(q => q.documentId === id).map(q => q.id);
+  if (historicalReference(p, [id, ...quoteIds])) throw new Error('El documento o sus citas aparecen en una solicitud o revisión histórica; no se pueden eliminar sin alterar ese registro.');
+  const removed = new Set(quoteIds);
+  p.documents = p.documents.filter(d => d.id !== id);
+  p.quotes = p.quotes.filter(q => !removed.has(q.id));
+  p.relations.forEach(r => { r.quoteIds = r.quoteIds.filter(quoteId => !removed.has(quoteId)); });
+  log(p, 'Documento eliminado', JSON.stringify({id, name:doc.name, quoteIds}));
+}
+export function deleteCode(p, id) {
+  const code = p.codes.find(c => c.id === id);
+  if (!code) throw new Error('El código ya no existe.');
+  if (p.quotes.some(q => q.codeIds.includes(id)) || code.categoryId || code.parentId ||
+      p.codes.some(c => c.parentId === id) || p.relations.some(r => r.source === id || r.target === id) ||
+      historicalReference(p, [id])) throw new Error('El código tiene citas, categoría, jerarquía, relaciones o referencias históricas. Retira primero los vínculos que sea posible.');
+  const positions = removeNodePositions(p, [id]);
+  p.codes = p.codes.filter(c => c.id !== id);
+  log(p, 'Código eliminado', JSON.stringify({code, positions}));
+}
+export function deleteCategory(p, id) {
+  const category = p.categories.find(c => c.id === id);
+  if (!category) throw new Error('La categoría ya no existe.');
+  if (p.relations.some(r => r.source === id || r.target === id) ||
+      (p.savedMaps || []).some(m => m.scope.type === 'category' && m.scope.id === id)) {
+    throw new Error('La categoría tiene relaciones o mapas guardados. Retíralos primero para poder eliminarla.');
+  }
+  const positions = removeNodePositions(p, [id]);
+  p.codes.forEach(code => { if (code.categoryId === id) code.categoryId = null; });
+  p.categories = p.categories.filter(c => c.id !== id);
+  log(p, 'Categoría eliminada', JSON.stringify({category, positions}));
+}
+export function mergeCodes(p, sourceIds, destination) {
+  const ids = [...new Set(sourceIds)];
+  if (ids.length !== sourceIds.length || ids.length < 2) throw new Error('Selecciona al menos dos códigos distintos.');
+  const codes = ids.map(id => p.codes.find(c => c.id === id));
+  if (codes.some(code => !code)) throw new Error('Uno de los códigos seleccionados ya no existe.');
+  const existing = destination.existingId ? p.codes.find(c => c.id === destination.existingId) : null;
+  if (destination.existingId && !existing) throw new Error('El código de destino ya no existe.');
+  if (existing && !ids.includes(existing.id)) { ids.push(existing.id); codes.push(existing); }
+  if (historicalReference(p, ids)) throw new Error('Un código aparece en una solicitud o revisión histórica; fusionarlo alteraría ese registro.');
+  if (new Set(codes.map(c => c.parentId)).size !== 1 || codes.some(c => ids.includes(c.parentId)) ||
+      new Set(codes.map(c => c.categoryId)).size !== 1) {
+    throw new Error('Los códigos tienen categorías o jerarquías incompatibles. Organízalos manualmente antes de fusionarlos.');
+  }
+  let target = existing;
+  if (!target) {
+    const name = destination.name?.trim();
+    if (!name) throw new Error('Escribe el nombre del nuevo código.');
+    if (p.codes.some(c => c.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('Ya existe un código con ese nombre.');
+    target = {id:uid(), name, description:(destination.description || '').trim(), inclusion:(destination.inclusion || '').trim(), exclusion:(destination.exclusion || '').trim(), categoryId:codes[0].categoryId, parentId:codes[0].parentId, color:codes[0].color};
+  }
+  const selected = new Set(ids);
+  const remap = id => selected.has(id) ? target.id : id;
+  const keys = new Set();
+  for (const relation of p.relations) {
+    const source = remap(relation.source), targetId = remap(relation.target);
+    if (source === targetId) throw new Error('Hay una relación entre los códigos seleccionados. Resuélvela manualmente antes de fusionar.');
+    const key = JSON.stringify([source, targetId, relation.type]);
+    if (keys.has(key) && (selected.has(relation.source) || selected.has(relation.target) || source === target.id || targetId === target.id)) throw new Error('La fusión produciría relaciones duplicadas. Revísalas manualmente antes de fusionar.');
+    keys.add(key);
+  }
+  const removedIds = ids.filter(id => id !== target.id);
+  const positions = removeNodePositions(p, removedIds);
+  p.quotes.forEach(q => { q.codeIds = [...new Set(q.codeIds.map(remap))]; });
+  p.relations.forEach(r => { r.source = remap(r.source); r.target = remap(r.target); });
+  p.codes.forEach(c => { if (!selected.has(c.id) && selected.has(c.parentId)) c.parentId = target.id; });
+  p.codes = p.codes.filter(c => !selected.has(c.id) || c.id === target.id);
+  if (!existing) p.codes.push(target);
+  log(p, 'Códigos fusionados', JSON.stringify({sources:codes, destination:target, positions}));
+}
 function validateMapLayout(layout, safeId) {
   const point = value => value && Number.isFinite(value.x) && Number.isFinite(value.y) && value.x >= 0 && value.y >= 0 && value.x <= 100000 && value.y <= 100000;
   if (!layout || !['orthogonal','tree-right','tree-down','layered-down','radial','manual'].includes(layout.mode) || !['orthogonal','straight'].includes(layout.routing) || !layout.routes || typeof layout.routes !== 'object' || Array.isArray(layout.routes)) return false;
