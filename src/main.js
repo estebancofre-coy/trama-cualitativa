@@ -31,6 +31,8 @@ let quoteFilter = '';
 let categoryFilter = '';
 let documentSearch = '';
 let quoteSearch = '';
+let bookSearch = '';
+let codingSearch = '';
 let researchFilter = '';
 let lastPrompt = '';
 let lastPromptId;
@@ -117,7 +119,7 @@ function setOfflineState(state) {
   document.querySelectorAll('[data-offline-state]').forEach(element => { element.textContent = offlineLabels[state]; });
   if (state === 'error') notify('No se pudo preparar el uso sin conexión. Comprueba tu conexión y recarga la aplicación.', true);
 }
-async function mutate(action, { recordUndo = true, preserveLayoutHistory = false } = {}) {
+async function mutate(action, { recordUndo = true, preserveLayoutHistory = false, beforeRender = () => {} } = {}) {
   if (saving) throw new Error('Espera a que termine el guardado anterior.');
   saving = true;
   updateSaveState();
@@ -153,6 +155,7 @@ async function mutate(action, { recordUndo = true, preserveLayoutHistory = false
       undoProjectId = undefined;
       undoAction = '';
     }
+    beforeRender();
     render();
   } catch (error) {
     throw new Error(`No se guardaron los cambios: ${error.message}`, { cause: error });
@@ -197,6 +200,9 @@ function checklist(name, items, selected = []) {
 }
 function render() {
   dirtyForm = false;
+  const previousTranscript = document.querySelector('#transcript');
+  const transcriptPosition = previousTranscript ? {documentId:previousTranscript.dataset.document, top:previousTranscript.scrollTop, left:previousTranscript.scrollLeft} : null;
+  captureSelection = undefined;
   if (popupMapId) { renderMapWindow(); return; }
   if (!current) { welcome(); return; }
   const canUndo = Boolean(undoSnapshot && current.id === undoProjectId);
@@ -217,7 +223,16 @@ function render() {
       <section id="workspace">${({documents:documentsView, book:bookView, quotes:quotesView, map:mapSelectorView, prompts:promptsView, review:reviewView, history:historyView})[tab]()}</section>
       <footer class="workspace-footer">TRAMA-QDA · Trabajo local, interpretación humana.<span>${current.codes.length} códigos · ${current.categories.length} categorías · ${current.quotes.length} citas</span></footer>
     </main></div>`;
-  if (tab === 'documents') setupSelection();
+  if (tab === 'documents') {
+    setupSelection();
+    const transcript = document.querySelector('#transcript');
+    if (transcript && transcriptPosition?.documentId === transcript.dataset.document) {
+      transcript.scrollTop = transcriptPosition.top;
+      transcript.scrollLeft = transcriptPosition.left;
+    }
+    filterCodingCodes();
+  }
+  if (tab === 'book') filterBookCodes();
   if (tab === 'prompts') setupPrompt();
   updateSaveState();
 }
@@ -242,22 +257,24 @@ function documentsView() {
   if (!current.documents.length) return empty('Empieza por una entrevista', 'Importa un DOCX o TXT, o pega la transcripción. Se conserva el texto importado para anclar las citas; el archivo binario original no se almacena.', button('import-document', 'Importar entrevista', 'primary') + button('paste-document', 'Pegar texto'));
   let doc = current.documents.find(d => d.id === docId) || current.documents[0];
   docId = doc.id;
-  const parts = paragraphs(doc);
-  const matching = documentSearch.trim().toLocaleLowerCase();
   return `<div class="reading-layout">
     <aside class="document-list"><h3>Corpus <span>${current.documents.length}</span></h3>${current.documents.map(d => `<button type="button" data-action="select-document" data-id="${d.id}" class="document-item ${d.id === docId ? 'selected' : ''}"><strong>${e(d.name)}</strong><small>${paragraphs(d).length} párrafos · ${current.quotes.filter(q => q.documentId === d.id).length} citas</small></button>`).join('')}</aside>
-    <div class="source-panel"><div class="source-toolbar"><strong>${e(doc.name)}</strong><label class="search"><span class="sr-only">Buscar en documento</span><input id="document-search" type="search" placeholder="Buscar en el texto…" value="${e(documentSearch)}"></label>${button('delete-document','Eliminar documento','quiet danger',`data-id="${doc.id}"`)}</div><div class="transcript" id="transcript" data-document="${doc.id}">${parts.filter(part => !matching || part.text.toLocaleLowerCase().includes(matching)).map(part => {
-      const quotes = current.quotes.filter(q => q.documentId === docId && q.end > part.start && q.start < part.end);
-      return `<div class="paragraph-row"><span class="paragraph-number" title="Párrafo ${part.number}">${part.number}</span><p data-start="${part.start}" data-end="${part.end}">${highlightText(doc.text, part, quotes)}</p><span class="paragraph-codes">${[...new Set(quotes.flatMap(q => q.codeIds))].map(id => { const c = findCode(id); return c ? `<button type="button" class="tiny-tag" style="--code-color:${c.color}" data-action="code-quotes" data-id="${c.id}">${e(c.name)}</button>` : ''; }).join('')}</span></div>`;
-    }).join('') || '<p class="muted">No hay párrafos que coincidan.</p>'}</div></div>
-    <aside class="inspector"><h3>Codificar selección</h3><div id="selection-preview">${selection?.documentId === docId ? `<blockquote>${e(doc.text.slice(selection.start, selection.end))}</blockquote><small>${selection.end-selection.start} caracteres · ${e(location(current,{documentId:docId,start:selection.start,end:selection.end}))}</small>` : '<p class="muted">Selecciona texto con el ratón o el teclado en la entrevista.</p>'}</div><p class="muted">Al crear un código desde una selección, se crea una cita vinculada automáticamente. También puedes asignar códigos existentes desde aquí.</p><form id="coding-form"><fieldset><legend>Códigos</legend>${checklist('codeIds', current.codes)}</fieldset>${button('new-code', selection?.documentId === docId ? '+ Crear código y citar selección' : '+ Crear código', 'quiet')}<fieldset><legend>Preguntas / objetivos vinculados (opcional)</legend>${checklist('researchQuestionIds',researchItems())}</fieldset>${textarea('Memo de la cita (opcional)', 'memo', '', 3)}<button class="primary full" type="submit">Guardar cita y codificación</button></form><hr><h3>Conserva el contexto</h3><p class="muted">Una cita puede tener varios códigos. Las ubicaciones se refieren al texto importado, no a las páginas de Word.</p></aside>
+    <div class="source-panel"><div class="source-toolbar"><strong>${e(doc.name)}</strong><label class="search"><span class="sr-only">Buscar en documento</span><input id="document-search" type="search" placeholder="Buscar en el texto…" value="${e(documentSearch)}"></label>${button('delete-document','Eliminar documento','quiet danger',`data-id="${doc.id}"`)}</div><div class="transcript" id="transcript" data-document="${doc.id}">${transcriptRows(doc)}</div></div>
+    <aside class="inspector"><h3>Codificar selección</h3><div id="selection-preview">${selection?.documentId === docId ? `<blockquote>${e(doc.text.slice(selection.start, selection.end))}</blockquote><small>${selection.end-selection.start} caracteres · ${e(location(current,{documentId:docId,start:selection.start,end:selection.end}))}</small>` : '<p class="muted">Selecciona texto con el ratón o el teclado en la entrevista.</p>'}</div><p class="muted">Al crear un código desde una selección, se crea una cita vinculada automáticamente. También puedes asignar códigos existentes desde aquí. El texto subrayado en el documento ya está codificado.</p><form id="coding-form"><fieldset><legend>Códigos</legend><label class="code-search">Buscar códigos para asignar<input id="coding-search" type="search" placeholder="Buscar código…" value="${e(codingSearch)}"></label>${checklist('codeIds', current.codes)}<p id="coding-no-results" class="muted" hidden>Sin códigos coincidentes. Los códigos seleccionados permanecen asignados.</p></fieldset>${button('new-code', selection?.documentId === docId ? '+ Crear código y citar selección' : '+ Crear código', 'quiet')}<fieldset><legend>Preguntas / objetivos vinculados (opcional)</legend>${checklist('researchQuestionIds',researchItems())}</fieldset>${textarea('Memo de la cita (opcional)', 'memo', '', 3)}<button class="primary full" type="submit">Guardar cita y codificación</button></form><hr><h3>Conserva el contexto</h3><p class="muted">Una cita puede tener varios códigos. Las ubicaciones se refieren al texto importado, no a las páginas de Word.</p></aside>
     </div>`;
+}
+function transcriptRows(doc) {
+  const matching = documentSearch.trim().toLocaleLowerCase();
+  return paragraphs(doc).filter(part => !matching || part.text.toLocaleLowerCase().includes(matching)).map(part => {
+    const quotes = current.quotes.filter(q => q.documentId === doc.id && q.end > part.start && q.start < part.end);
+    return `<div class="paragraph-row"><span class="paragraph-number" title="Párrafo ${part.number}">${part.number}</span><p data-start="${part.start}" data-end="${part.end}">${highlightText(doc.text, part, quotes)}</p><span class="paragraph-codes">${[...new Set(quotes.flatMap(q => q.codeIds))].map(id => { const c = findCode(id); return c ? `<button type="button" class="tiny-tag" style="--code-color:${c.color}" data-action="code-quotes" data-id="${c.id}">${e(c.name)}</button>` : ''; }).join('')}</span></div>`;
+  }).join('') || '<p class="muted">No hay párrafos que coincidan.</p>';
 }
 function highlightText(text, part, quotes) {
   const points = [...new Set([part.start, part.end, ...quotes.flatMap(q => [Math.max(part.start, q.start), Math.min(part.end, q.end)])])].sort((a,b) => a-b);
   return points.slice(0,-1).map((start,i) => {
     const end = points[i+1];
-    return quotes.some(q => q.start < end && q.end > start) ? `<mark>${e(text.slice(start,end))}</mark>` : e(text.slice(start,end));
+    return quotes.some(q => q.start < end && q.end > start) ? `<mark class="coded-text">${e(text.slice(start,end))}</mark>` : e(text.slice(start,end));
   }).join('');
 }
 function setupSelection() {
@@ -281,7 +298,7 @@ function setupSelection() {
       const start = point(range.startContainer, range.startOffset);
       const end = point(range.endContainer, range.endOffset);
       if (end <= start) return;
-      if (documentSearch && paragraphs(current.documents.find(d => d.id === docId)).filter(part => part.start < end && part.end > start).some(part => !part.text.toLocaleLowerCase().includes(documentSearch.toLocaleLowerCase()))) throw new Error('Quita el filtro de búsqueda para seleccionar entre párrafos no consecutivos.');
+      if (documentSearch.trim() && paragraphs(current.documents.find(d => d.id === docId)).filter(part => part.start < end && part.end > start).some(part => !part.text.toLocaleLowerCase().includes(documentSearch.trim().toLocaleLowerCase()))) throw new Error('Quita el filtro de búsqueda para seleccionar entre párrafos no consecutivos.');
       selection = { documentId: docId, start, end };
       document.querySelector('#selection-preview').innerHTML = `<blockquote>${e(current.documents.find(d => d.id === docId).text.slice(start,end))}</blockquote><small>${end-start} caracteres seleccionados</small>`;
       const createCodeButton = document.querySelector('#coding-form [data-action="new-code"]');
@@ -295,17 +312,29 @@ function setupSelection() {
     try {
       if (!selection || selection.documentId !== docId) throw new Error('Selecciona primero un fragmento de esta entrevista.');
       const form = new FormData(event.currentTarget);
-      await mutate(p => addQuote(p, selection.documentId, selection.start, selection.end, form.getAll('codeIds'), form.get('memo').trim(),form.getAll('researchQuestionIds')));
-      selection = null;
-      render();
+      await mutate(p => addQuote(p, selection.documentId, selection.start, selection.end, form.getAll('codeIds'), form.get('memo').trim(),form.getAll('researchQuestionIds')), { beforeRender: () => { selection = null; } });
       notify('Cita y códigos guardados en este navegador.');
     } catch (error) { report(error); }
   });
 }
 function bookView() {
   if (!current.codes.length && !current.categories.length) return empty('Un libro que crece con tu análisis', 'Crea códigos inductivos o registra tu libro deductivo con definiciones y criterios de inclusión y exclusión.', button('new-code', 'Crear primer código', 'primary'));
-  return `<div class="book-layout"><aside class="category-list"><h3>Categorías mayores</h3>${current.categories.map(c => `<div class="category-entry"><span class="code-dot" style="background:${c.color}"></span><div><strong>${e(c.name)}</strong><p>${e(c.description)}</p><small>${current.codes.filter(code => code.categoryId === c.id).length} códigos</small><div class="actions">${button('edit-category', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-category', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar categoría ${e(c.name)}"`)}</div></div></div>`).join('') || '<p class="muted">Todavía no hay categorías. Puedes codificar primero y agrupar después.</p>'}</aside>
-  <div class="code-table"><table><thead><tr><th>Código / jerarquía</th><th>Definición y criterios</th><th>Citas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${current.codes.map(c => `<tr><td><span class="tag" style="--code-color:${c.color}">${e(c.name)}</span><small class="path">${e(codePath(current, c.id))}</small></td><td><p>${e(c.description || 'Sin definición')}</p><small><strong>Incluir:</strong> ${e(c.inclusion || 'Sin definir')}<br><strong>Excluir:</strong> ${e(c.exclusion || 'Sin definir')}</small></td><td>${button('code-quotes', String(current.quotes.filter(q => q.codeIds.includes(c.id)).length), 'count-button', `data-id="${c.id}" aria-label="Ver citas de ${e(c.name)}"`)}</td><td>${button('edit-code', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-code', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar código ${e(c.name)}"`)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="book-search"><label>Buscar códigos en el libro<input id="book-search" type="search" placeholder="Buscar código…" value="${e(bookSearch)}"></label></div><div class="book-layout"><aside class="category-list"><h3>Categorías mayores</h3>${current.categories.map(c => `<div class="category-entry"><span class="code-dot" style="background:${c.color}"></span><div><strong>${e(c.name)}</strong><p>${e(c.description)}</p><small>${current.codes.filter(code => code.categoryId === c.id).length} códigos</small><div class="actions">${button('edit-category', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-category', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar categoría ${e(c.name)}"`)}</div></div></div>`).join('') || '<p class="muted">Todavía no hay categorías. Puedes codificar primero y agrupar después.</p>'}</aside>
+  <div class="code-table"><table><thead><tr><th>Código / jerarquía</th><th>Definición y criterios</th><th>Citas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${current.codes.map(c => `<tr><td><span class="tag" style="--code-color:${c.color}">${e(c.name)}</span><small class="path">${e(codePath(current, c.id))}</small></td><td><p>${e(c.description || 'Sin definición')}</p><small><strong>Incluir:</strong> ${e(c.inclusion || 'Sin definir')}<br><strong>Excluir:</strong> ${e(c.exclusion || 'Sin definir')}</small></td><td>${button('code-quotes', String(current.quotes.filter(q => q.codeIds.includes(c.id)).length), 'count-button', `data-id="${c.id}" aria-label="Ver citas de ${e(c.name)}"`)}</td><td>${button('edit-code', 'Editar', 'quiet', `data-id="${c.id}"`)}${button('delete-code', 'Eliminar', 'quiet danger', `data-id="${c.id}" aria-label="Eliminar código ${e(c.name)}"`)}</td></tr>`).join('')}</tbody></table><p id="book-no-results" class="muted search-empty" hidden>Sin códigos coincidentes.</p></div></div>`;
+}
+function filterBookCodes() {
+  const rows = [...document.querySelectorAll('.code-table tbody tr')];
+  const query = bookSearch.trim().toLocaleLowerCase();
+  rows.forEach(row => { row.hidden = !row.cells[0].textContent.toLocaleLowerCase().includes(query); });
+  const message = document.querySelector('#book-no-results');
+  if (message) message.hidden = !query || rows.some(row => !row.hidden);
+}
+function filterCodingCodes() {
+  const labels = [...document.querySelectorAll('#coding-form input[name="codeIds"]')].map(input => input.closest('label'));
+  const query = codingSearch.trim().toLocaleLowerCase();
+  labels.forEach(label => { label.hidden = !label.textContent.toLocaleLowerCase().includes(query); });
+  const message = document.querySelector('#coding-no-results');
+  if (message) message.hidden = !query || labels.some(label => !label.hidden);
 }
 function filteredQuotes() {
   return current.quotes.filter(q => (!quoteFilter || q.codeIds.includes(quoteFilter)) && (!categoryFilter || q.codeIds.some(id => findCode(id)?.categoryId === categoryFilter)) && (!researchFilter || (q.researchQuestionIds || []).includes(researchFilter)) && (!quoteSearch || `${q.text} ${q.memo} ${location(current,q)}`.toLocaleLowerCase().includes(quoteSearch.toLocaleLowerCase())));
@@ -337,8 +366,8 @@ function codeDialog(id) {
         const quote = addQuote(p, selectionToCode.documentId, selectionToCode.start, selectionToCode.end, [value.id], form.get('quoteMemo').trim(), form.getAll('researchQuestionIds'));
         log(p, 'Código creado y cita codificada', JSON.stringify({codeId:value.id,quoteId:quote.id}));
       } else log(p, id ? 'Código actualizado' : 'Código creado', JSON.stringify(value));
-    });
-    if (selectionToCode) { selection = null; render(); notify('Código creado y cita vinculada al fragmento seleccionado.'); }
+    }, { beforeRender: () => { if (selectionToCode) selection = null; } });
+    if (selectionToCode) notify('Código creado y cita vinculada al fragmento seleccionado.');
   });
 }
 function categoryDialog(id) {
@@ -399,7 +428,7 @@ function projectDialog(edit = false) {
     }
   }, edit ? 'Guardar ajustes' : 'Crear proyecto');
 }
-function resetView() { docId = undefined; selection = null; quoteFilter = ''; categoryFilter = ''; quoteSearch = ''; researchFilter = ''; documentSearch = ''; lastPrompt = ''; lastPromptId = undefined; mapConnecting = false; mapSource = undefined; tab = 'documents'; }
+function resetView() { docId = undefined; selection = null; quoteFilter = ''; categoryFilter = ''; quoteSearch = ''; bookSearch = ''; codingSearch = ''; researchFilter = ''; documentSearch = ''; lastPrompt = ''; lastPromptId = undefined; mapConnecting = false; mapSource = undefined; tab = 'documents'; }
 async function importDocument() {
   const files = await chooseFiles('.txt,.docx',true);
   if (!files.length) return;
@@ -1020,7 +1049,12 @@ document.addEventListener('change',event=>{
 });
 document.addEventListener('input',event=>{
   if(event.target.closest('form') && !event.target.closest('dialog')) dirtyForm=true;
-  if(event.target.id==='document-search') {documentSearch=event.target.value;refreshSearch('document-search');}
+  if(event.target.id==='document-search') {
+    documentSearch=event.target.value;
+    document.querySelector('#transcript').innerHTML=transcriptRows(current.documents.find(d=>d.id===docId));
+  }
+  if(event.target.id==='book-search') {bookSearch=event.target.value;filterBookCodes();}
+  if(event.target.id==='coding-search') {codingSearch=event.target.value;filterCodingCodes();}
   if(event.target.id==='quote-search') {quoteSearch=event.target.value;refreshSearch('quote-search');}
 });
 document.addEventListener('selectionchange',()=>{
@@ -1028,10 +1062,10 @@ document.addEventListener('selectionchange',()=>{
 });
 function refreshSearch(id) {
   const el=document.getElementById(id);
-  const position=el.selectionStart;
+  const start=el.selectionStart, end=el.selectionEnd, direction=el.selectionDirection;
   render();
   const next=document.getElementById(id);next.focus();
-  if(next.type!=='search') next.setSelectionRange(position,position);
+  next.setSelectionRange(start,end,direction);
 }
 window.addEventListener('error',event=>report(event.error || new Error(event.message)));
 window.addEventListener('unhandledrejection',event=>{event.preventDefault();report(event.reason);});

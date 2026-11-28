@@ -24,6 +24,8 @@ La URL pública utiliza almacenamiento local en el navegador. No existe variante
 8. Importa su respuesta exclusivamente en JSON y revisa los códigos y citas en **Revisión externa** antes de aceptarlos. La autovalidación es opcional y está desactivada en cada importación.
 9. **Descarga un respaldo JSON o .trama** al terminar cada sesión, incluso si usas el archivo conectado.
 
+En **Documentos**, busca párrafos por texto y filtra los códigos del inspector por nombre; las selecciones de códigos permanecen aunque el filtro las oculte. Los fragmentos ya codificados se muestran resaltados y subrayados. Al guardar una cita o crear un código desde la selección, el lector conserva su posición. En **Libro de códigos** puedes buscar por nombre o jerarquía; esta búsqueda no limita la exportación del libro.
+
 El último cambio del proyecto puede deshacerse durante la sesión actual. La bitácora conserva tanto la acción como su reversión.
 
 ### Mantener el historial de versiones
