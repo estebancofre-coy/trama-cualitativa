@@ -1,5 +1,13 @@
 export const releaseNotes = [
   {
+    version: '1.0.3',
+    changes: [
+      'Busca códigos por nombre o jerarquía en el libro y por nombre en el inspector de codificación. Los códigos seleccionados se conservan aunque el filtro los oculte; la búsqueda no limita la exportación del libro.',
+      'Al guardar una cita o crear un código desde una selección, el lector conserva su posición. Los fragmentos ya codificados se muestran resaltados y subrayados.',
+      'Se corrigió la escritura en las búsquedas del documento y de citas. Al buscar en el documento se conservan los códigos seleccionados y el memo en preparación.',
+    ],
+  },
+  {
     version: '1.0.2',
     changes: [
       'En Documentos puedes eliminar una entrevista: se eliminan también sus citas y se retiran como respaldo de relaciones. Las solicitudes o revisiones históricas vinculadas impiden la eliminación.',
