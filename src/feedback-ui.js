@@ -61,7 +61,7 @@ export function mountFeedback(container, appVersion, releaseNotes) {
   shortcut.type = 'button';
   shortcut.textContent = 'Feedback de pilotaje';
   shortcut.addEventListener('click', () => { section.scrollIntoView({ block: 'start' }); section.focus({ preventScroll: true }); });
-  container.querySelector('.welcome-grid .actions').append(shortcut);
+  container.querySelector('.home-feedback-shortcut').append(shortcut);
   const editor = section.querySelector('.feedback-editor');
   const list = section.querySelector('.feedback-list');
   const message = section.querySelector('.feedback-message');

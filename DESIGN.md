@@ -15,6 +15,8 @@ Interfaz Operate: mesa de análisis tipo ATLAS.ti, elegida para priorizar lectur
 
 Rail de proyectos y navegación, encabezado de contexto, herramientas por vista y espacio de trabajo. El lector separa corpus, transcripción y codificación. Uso exclusivo en PC, con ancho mínimo de 1100 píxeles; se conserva el ajuste para ventanas de portátiles, sin diseño móvil.
 
+La portada es una mesa de archivo orientada a operar: ficha del proyecto modificado más recientemente, índice de los restantes y un área separada para crear o restaurar. Conserva el nombre y símbolo de TRAMA-QDA y las fuentes locales, pero no reemplaza la composición del editor. Ayuda, novedades y feedback siguen disponibles sin competir con la entrada al proyecto.
+
 ## Estados e interacción
 
 Vacíos accionables, confirmaciones para eliminar, errores persistentes, guardado transaccional local y foco visible. Citas resaltadas con etiquetas textuales. Mapas con jerarquías discontinuas y relaciones continuas, arrastre y apertura de evidencia mediante teclado.

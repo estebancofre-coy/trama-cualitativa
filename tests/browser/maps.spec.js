@@ -144,6 +144,7 @@ test('a blocked popup leaves a saved map that can be reopened',async({page})=>{
   await expect(page.locator('#notice')).toContainText('bloqueó la ventana');
   await expect(page.locator('.map-card')).toContainText('Mapa recuperable');
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await page.getByRole('button',{name:'Mapa de relaciones',exact:true}).click();
   const pending=page.waitForEvent('popup');
   await page.getByRole('button',{name:'Abrir mapa',exact:true}).click();

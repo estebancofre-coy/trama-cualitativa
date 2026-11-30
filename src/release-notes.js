@@ -1,5 +1,12 @@
 export const releaseNotes = [
   {
+    version: '1.0.5',
+    changes: [
+      'La portada permite abrir el proyecto modificado más recientemente, elegir otros proyectos, crear uno nuevo o restaurar un respaldo como copia independiente.',
+      'La aplicación avisa antes de descartar una codificación en preparación y distingue el guardado en el navegador de los respaldos y del archivo .trama conectado.',
+    ],
+  },
+  {
     version: '1.0.4',
     changes: [
       'En la portada puedes registrar feedback de pilotaje actual o retrospectivo, vincularlo opcionalmente a una novedad y adjuntar imágenes elegidas manualmente.',

@@ -30,6 +30,7 @@ test('the installed worker opens the application and its projects without networ
   await context.unrouteAll({ behavior:'wait' });
   await context.setOffline(true);
   await page.reload();
+  await page.getByRole('button', { name:'Abrir proyecto', exact:true }).click();
   await expect(page.getByRole('heading', { name:'Mi primer análisis' })).toBeVisible();
   await page.getByRole('button', { name:'Libro de códigos', exact:true }).click();
   await expect(page.getByText('Coordinación informal', { exact:true }).first()).toBeVisible();

@@ -50,6 +50,7 @@ let mapQuickOpen = true;
 let mapClassicOpen = false;
 let mapWindows = {};
 let syncPending = false;
+let syncDraftNotice = false;
 let dirtyForm = false;
 let bookFormat = 'csv';
 let exportingBook = false;
@@ -167,7 +168,7 @@ function updateSaveState() {
   if(status) {
     const file = projectFileState(current?.id);
     const labels = { none:'Solo en este navegador · descarga un respaldo', saved:'Guardado en navegador y archivo', permission:'Archivo requiere permiso · cambios en navegador', pending:'Archivo pendiente · cambios en navegador', writing:'Actualizando archivo…', conflict:'Archivo modificado fuera de TRAMA-QDA', error:'Error al actualizar archivo · cambios en navegador' };
-    status.innerHTML=`<span class="local-dot"></span> ${saving ? 'Guardando cambios…' : labels[file.status]}`;
+    status.innerHTML=`<span class="local-dot ${['permission','pending','conflict','error'].includes(file.status) ? 'needs-attention' : ''}" aria-hidden="true"></span> ${saving ? 'Guardando cambios…' : labels[file.status]}`;
     status.title = file.message || '';
   }
 }
@@ -216,7 +217,7 @@ function render() {
       <label class="project-switch">Proyecto<select id="project-select">${options(projects, current.id)}</select></label>
       ${button('new-project', '+ Nuevo proyecto', 'new-project')}
       <nav aria-label="Espacios del proyecto">${tabs.map(([id, name]) => `<button type="button" data-tab="${id}" class="${tab === id ? 'active' : ''}" ${tab === id ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon(({documents:FileText,book:Tags,quotes:Quote,map:GitBranch,prompts:SquarePen,review:ClipboardCheck,history:History})[id])}</span>${name}${id === 'documents' ? `<small>${current.documents.length}</small>` : id === 'quotes' ? `<small>${current.quotes.length}</small>` : ''}</button>`).join('')}</nav>
-      <div class="rail-bottom"><p id="save-state" role="status"></p>${offlineIndicator()}<p class="rail-note">${privacySummary}</p>${incompatibleRecovery('quiet light')}${undoControl}<details class="file-actions"><summary>Archivo del proyecto .trama</summary><p>No edites el mismo archivo a la vez desde otra aplicación o equipo.</p>${button('connect-file','Guardar en archivo .trama','rail-backup')}${button('reconnect-file','Autorizar archivo conectado','quiet light')}${button('backup-trama','Descargar archivo .trama','quiet light')}</details>${button('backup', '↓ Descargar respaldo', 'rail-backup')}${button('restore', 'Restaurar respaldo', 'quiet light')}${installButton('quiet light')}${button('help', 'Guía y privacidad', 'quiet light')}</div>
+      <div class="rail-bottom"><p id="save-state" role="status"></p><p>El guardado en el navegador no sustituye un respaldo descargado.</p>${offlineIndicator()}<p class="rail-note">${privacySummary}</p>${incompatibleRecovery('quiet light')}${undoControl}<details class="file-actions"><summary>Archivo del proyecto .trama</summary><p>Guardar en archivo conecta un archivo elegido; no sincroniza dispositivos. No lo edites simultáneamente en otro lugar.</p>${button('connect-file','Guardar en archivo .trama','rail-backup')}${button('reconnect-file','Autorizar archivo conectado','quiet light')}${button('backup-trama','Descargar archivo .trama','quiet light')}</details>${button('backup', '↓ Descargar respaldo', 'rail-backup')}${button('restore', 'Restaurar respaldo', 'quiet light')}${installButton('quiet light')}${button('help', 'Guía y privacidad', 'quiet light')}</div>
     </aside>
     <main>
       <header class="topbar"><div><h1>${e(current.name)}</h1><p>${e(current.question || 'Define tu pregunta de investigación en los ajustes del proyecto.')}</p></div>${button('edit-project', 'Ajustes', 'quiet')}</header>
@@ -239,15 +240,51 @@ function render() {
 }
 function tabActions() {
   if (tab === 'documents') return button('paste-document', 'Pegar entrevista') + button('import-document', '↑ Importar TXT / DOCX', 'primary');
-  if (tab === 'book') return `<div class="actions" role="group" aria-label="Exportación del libro de códigos"><label><span class="sr-only">Formato del libro de códigos</span><select id="book-format">${options(codebookFormats, bookFormat)}</select></label>${button('export-book', 'Exportar libro', '', exportingBook ? 'disabled' : '')}</div>` + button('merge-codes', 'Fusionar códigos', '', current.codes.length < 2 ? 'disabled' : '') + button('new-category', '+ Categoría') + button('new-code', '+ Código', 'primary');
+  if (tab === 'book') return `<div class="actions" role="group" aria-label="Exportación del libro de códigos"><label><span class="sr-only">Formato del libro de códigos</span><select id="book-format">${options(codebookFormats, bookFormat)}</select></label>${button('export-book', 'Exportar libro', '', exportingBook ? 'disabled' : '')}</div>` + button('merge-codes', 'Fusionar códigos', '', current.codes.length < 2 ? 'disabled aria-describedby="merge-unavailable" title="Necesitas al menos dos códigos para fusionar"' : '') + (current.codes.length < 2 ? '<span id="merge-unavailable" class="muted">Necesitas al menos dos códigos para fusionar.</span>' : '') + button('new-category', '+ Categoría') + button('new-code', '+ Código', 'primary');
   if (tab === 'quotes') return button('export-quotes', '↓ Matriz CSV') + button('export-report', '↓ Insertos HTML', 'primary');
   if (tab === 'map') return button('new-map', '+ Crear mapa', 'primary');
   if (tab === 'review' || tab === 'prompts') return button('import-results', '↑ Importar resultados JSON', 'primary');
   return '';
 }
 function welcome() {
-  app.innerHTML = `<main class="welcome"><header class="welcome-header"><div class="brand dark">${brand}</div><div class="welcome-release"><span>Versión <b>${e(appVersion)}</b></span>${button('release-notes', 'Novedades', '', 'aria-haspopup="dialog" aria-controls="release-dialog"')}<div class="welcome-credit"><strong>Dr. Esteban Cofré-Morales</strong><br>Departamento de Ciencias Sociales y Humanidades<br>Universidad de Aysén<br><br><small>Aplicación desarrollada con fines educativos e investigativos<br>Asistida por GitHub Copilot</small></div></div></header><div class="welcome-grid"><div><h1>Tu interpretación.<br>Su evidencia.</h1><p class="lead">Un espacio de análisis cualitativo para leer, codificar y conectar entrevistas. Mantén la trazabilidad desde la categoría hasta la cita original. Sin IA integrada y sin subir tu corpus.</p><div class="actions">${button('new-project', 'Crear mi proyecto', 'primary')}${button('demo', 'Explorar un ejemplo')}${installButton()}</div><p class="muted">El ejemplo contiene solo datos ficticios para explorar.</p>${offlineIndicator()}</div><div><div class="trace-preview"><h2>Cómo funciona TRAMA-QDA</h2><ol><li><small>Importa entrevistas</small>DOCX, TXT o pega transcripciones directamente</li><li><small>Selecciona fragmentos</small>Define códigos inductivos o deductivos con definiciones</li><li><small>Vincula evidencia</small>Cada cita conserva su ubicación exacta y contexto</li><li><small>Organiza jerarquías</small>Agrupa códigos en categorías y conecta relaciones</li><li><small>Exporta con trazabilidad</small>CSV, mapas SVG, insertos HTML. Las citas se remontan a su origen</li><li><small>Prepara solicitudes</small>Extrae prompts acotados sin enviar el corpus a servicios externos</li></ol></div><div style="margin-top: 30px; padding: 20px; background: #f8fafb; border-radius: 5px; border: 1px solid var(--line);"><h3 style="margin-top: 0; font-size: 14px; color: var(--ink);">Características principales</h3><p style="margin: 8px 0; font-size: 13px; color: var(--muted);">📋 <strong>Libro de códigos</strong> con definiciones, criterios de inclusión/exclusión y colores personalizados</p><p style="margin: 8px 0; font-size: 13px; color: var(--muted);">🗺️ <strong>Mapas de relaciones</strong> interactivos con arrastrar, zoom y autoorganización ELK</p><p style="margin: 8px 0; font-size: 13px; color: var(--muted);">📊 <strong>Matriz de citas</strong> filtrable por código, categoría, pregunta u objetivo</p><p style="margin: 8px 0; font-size: 13px; color: var(--muted);">🔍 <strong>Búsqueda y recuperación</strong> de evidencia con memos analíticos y referencias de origen</p></div></div></div><div class="privacy-strip"><strong>Tus datos se guardan en este navegador. Descárgalos regularmente.</strong><p>No hay cuentas, sincronización ni servidores externos. Descarga respaldos JSON en tu dispositivo: borrar los datos del navegador elimina los proyectos locales. Los prompts se preparan localmente; tú decides si copiarlos en un chat externo. Revisa anonimización y consentimientos antes de compartir con IA externa.</p><div class="actions">${incompatibleRecovery()}${button('restore', 'Restaurar un respaldo')}${projects.length ? button('resume', 'Volver a mis proyectos') : ''}</div></div></main>`;
+  app.innerHTML = `<main class="welcome">
+    <header class="welcome-header"><div class="brand dark">${brand}</div><div class="welcome-release"><span>Versión <b>${e(appVersion)}</b></span>${button('release-notes', 'Novedades', '', 'aria-haspopup="dialog" aria-controls="release-dialog"')}</div></header>
+    <div class="welcome-intro"><h1>Tu espacio de investigación</h1><p>Lee, codifica y conecta entrevistas sin perder el origen de la evidencia.</p></div>
+    <div class="welcome-grid"><section class="project-desk" aria-labelledby="home-project-title"><div id="home-projects"></div></section>
+      <aside class="home-actions"><h2>Empezar o recuperar</h2><p>Crea una investigación nueva o restaura una copia independiente desde un respaldo JSON o .trama.</p><div class="actions">${button('new-project', 'Crear mi proyecto', 'primary')}${button('restore', 'Restaurar un respaldo')}</div><p>Las entrevistas TXT o DOCX se importan dentro de un proyecto.</p><div class="home-secondary">${button('demo', 'Explorar un ejemplo')}${button('help', 'Guía y privacidad')}${installButton()}<div class="home-feedback-shortcut"></div></div><p class="muted">El ejemplo contiene solo datos ficticios.</p>${offlineIndicator()}</aside></div>
+    <section class="privacy-strip"><h2>Tu trabajo permanece en este navegador</h2><p>El guardado local no sustituye un respaldo. Descarga copias JSON o .trama y guárdalas de forma segura: borrar los datos del navegador puede eliminar los proyectos. Un archivo .trama conectado es opcional y no sincroniza dispositivos.</p><p>No hay cuentas, servidores para entrevistas ni IA integrada. Los prompts se preparan localmente; revisa anonimización y consentimientos antes de compartirlos en un chat externo.</p><div id="home-recovery">${incompatibleRecovery()}</div></section></main>`;
+  renderHomeProjects();
   mountFeedback(app.querySelector('.welcome'), appVersion, releaseNotes);
+}
+function sortedProjects() {
+  return [...projects].sort((a, b) => {
+    const aTime = Date.parse(a.updatedAt), bTime = Date.parse(b.updatedAt);
+    const aValid = Number.isFinite(aTime), bValid = Number.isFinite(bTime);
+    return (bValid - aValid) || (aValid && bValid ? bTime - aTime : 0) || a.id.localeCompare(b.id);
+  });
+}
+function projectUpdated(project) {
+  const timestamp = Date.parse(project.updatedAt);
+  return Number.isFinite(timestamp) ? `Modificado: ${e(new Date(timestamp).toLocaleString('es-CL'))}` : 'Fecha de modificación no disponible';
+}
+function renderHomeProjects() {
+  const container = document.querySelector('#home-projects');
+  if (!container) return;
+  const [recent, ...others] = sortedProjects();
+  container.innerHTML = `<h2 id="home-project-title">Tus proyectos</h2>${recent
+    ? `<article class="recent-project"><p class="project-date">${projectUpdated(recent)}</p><h3>${e(recent.name)}</h3><p>${e(recent.question || 'Sin pregunta de investigación registrada.')}</p>${button('open-project', 'Abrir proyecto', 'primary', `data-id="${e(recent.id)}"`)}</article>${others.length ? `<h3 class="other-projects-title">Otros proyectos</h3><ul class="home-project-list">${others.map(project => `<li><div><strong>${e(project.name)}</strong><small>${projectUpdated(project)}</small></div>${button('open-project', 'Abrir', '', `data-id="${e(project.id)}" aria-label="Abrir proyecto ${e(project.name)}"`)}</li>`).join('')}</ul>` : ''}`
+    : `<div class="home-empty"><h3>Comienza tu investigación</h3><p>Aún no hay proyectos en este navegador. Crea uno, restaura un respaldo o explora el ejemplo ficticio.</p></div>`}`;
+}
+function hasCodingDraft() {
+  const form = document.querySelector('#coding-form');
+  if (!form) return false;
+  return Boolean(selection?.documentId === docId || hasCodingFields(form));
+}
+function hasCodingFields(form = document.querySelector('#coding-form')) {
+  return Boolean(form && (form.querySelector('input[name="codeIds"]:checked, input[name="researchQuestionIds"]:checked') || form.elements.memo.value.trim()));
+}
+function confirmDiscardCoding() {
+  return !hasCodingDraft() || window.confirm('La selección y la codificación en preparación no se han guardado. ¿Quieres descartarlas y continuar?');
 }
 function showReleaseNotes() {
   releaseDialog.querySelector('.release-history').innerHTML = releaseNotes.map(({version, changes}) =>
@@ -260,7 +297,7 @@ function documentsView() {
   let doc = current.documents.find(d => d.id === docId) || current.documents[0];
   docId = doc.id;
   return `<div class="reading-layout">
-    <aside class="document-list"><h3>Corpus <span>${current.documents.length}</span></h3>${current.documents.map(d => `<button type="button" data-action="select-document" data-id="${d.id}" class="document-item ${d.id === docId ? 'selected' : ''}"><strong>${e(d.name)}</strong><small>${paragraphs(d).length} párrafos · ${current.quotes.filter(q => q.documentId === d.id).length} citas</small></button>`).join('')}</aside>
+    <aside class="document-list"><h3>Corpus <span>${current.documents.length}</span></h3>${current.documents.map(d => `<button type="button" data-action="select-document" data-id="${e(d.id)}" class="document-item ${d.id === docId ? 'selected' : ''}" aria-pressed="${d.id === docId}"><strong>${e(d.name)}</strong><small>${paragraphs(d).length} párrafos · ${current.quotes.filter(q => q.documentId === d.id).length} citas</small></button>`).join('')}</aside>
     <div class="source-panel"><div class="source-toolbar"><strong>${e(doc.name)}</strong><label class="search"><span class="sr-only">Buscar en documento</span><input id="document-search" type="search" placeholder="Buscar en el texto…" value="${e(documentSearch)}"></label>${button('delete-document','Eliminar documento','quiet danger',`data-id="${doc.id}"`)}</div><div class="transcript" id="transcript" data-document="${doc.id}">${transcriptRows(doc)}</div></div>
     <aside class="inspector"><h3>Codificar selección</h3><div id="selection-preview">${selection?.documentId === docId ? `<blockquote>${e(doc.text.slice(selection.start, selection.end))}</blockquote><small>${selection.end-selection.start} caracteres · ${e(location(current,{documentId:docId,start:selection.start,end:selection.end}))}</small>` : '<p class="muted">Selecciona texto con el ratón o el teclado en la entrevista.</p>'}</div><p class="muted">Al crear un código desde una selección, se crea una cita vinculada automáticamente. También puedes asignar códigos existentes desde aquí. El texto subrayado en el documento ya está codificado.</p><form id="coding-form"><fieldset><legend>Códigos</legend><label class="code-search">Buscar códigos para asignar<input id="coding-search" type="search" placeholder="Buscar código…" value="${e(codingSearch)}"></label>${checklist('codeIds', current.codes)}<p id="coding-no-results" class="muted" hidden>Sin códigos coincidentes. Los códigos seleccionados permanecen asignados.</p></fieldset>${button('new-code', selection?.documentId === docId ? '+ Crear código y citar selección' : '+ Crear código', 'quiet')}<fieldset><legend>Preguntas / objetivos vinculados (opcional)</legend>${checklist('researchQuestionIds',researchItems())}</fieldset>${textarea('Memo de la cita (opcional)', 'memo', '', 3)}<button class="primary full" type="submit">Guardar cita y codificación</button></form><hr><h3>Conserva el contexto</h3><p class="muted">Una cita puede tener varios códigos. Las ubicaciones se refieren al texto importado, no a las páginas de Word.</p></aside>
     </div>`;
@@ -302,7 +339,7 @@ function setupSelection() {
       if (end <= start) return;
       if (documentSearch.trim() && paragraphs(current.documents.find(d => d.id === docId)).filter(part => part.start < end && part.end > start).some(part => !part.text.toLocaleLowerCase().includes(documentSearch.trim().toLocaleLowerCase()))) throw new Error('Quita el filtro de búsqueda para seleccionar entre párrafos no consecutivos.');
       selection = { documentId: docId, start, end };
-      document.querySelector('#selection-preview').innerHTML = `<blockquote>${e(current.documents.find(d => d.id === docId).text.slice(start,end))}</blockquote><small>${end-start} caracteres seleccionados</small>`;
+      document.querySelector('#selection-preview').innerHTML = `<blockquote>${e(current.documents.find(d => d.id === docId).text.slice(start,end))}</blockquote><small>${end-start} caracteres · ${e(location(current, selection))}</small>`;
       const createCodeButton = document.querySelector('#coding-form [data-action="new-code"]');
       if (createCodeButton) createCodeButton.textContent = '+ Crear código y citar selección';
     } catch (error) { report(error); }
@@ -426,7 +463,7 @@ function projectDialog(edit = false) {
       updateResearchBank(p,form.get('researchQuestions'),form.get('researchObjectives'));
       log(p,'Proyecto creado',name);
       const saved = await saveProject(p);
-      projects.push(saved); current = saved; resetView(); render();
+      projects.push(saved); syncChannel?.postMessage({ projectId: saved.id, updatedAt: saved.updatedAt }); current = saved; resetView(); render();
     }
   }, edit ? 'Guardar ajustes' : 'Crear proyecto');
 }
@@ -904,7 +941,7 @@ async function restoreFile(file) {
   catch {throw new Error('El archivo no es un respaldo válido de TRAMA-QDA versión 1. No se modificaron los proyectos.');}
   restored.id=uid(); restored.name=`${restored.name} (restaurado)`;
   log(restored,'Respaldo restaurado',`Archivo: ${file.name}`);
-  const saved = await saveProject(restored); projects.push(saved); current=saved; resetView(); render();
+  const saved = await saveProject(restored); projects.push(saved); syncChannel?.postMessage({ projectId: saved.id, updatedAt: saved.updatedAt }); current=saved; resetView(); render();
   notify('Respaldo restaurado como proyecto independiente.');
 }
 function showSource(id) {
@@ -938,11 +975,16 @@ async function undoLastAction() {
   notify('Último cambio del proyecto deshecho.');
 }
 const actions = {
-  'home':()=>{current=undefined;welcome();},
+  'home':async()=>{projects=validateProjects(await listProjects());current=undefined;welcome();},
   'release-notes':showReleaseNotes,
-  'resume':()=>{current=projects[0];resetView();render();},
+  'open-project':async id=>{
+    projects=validateProjects(await listProjects());
+    const selected=projects.find(p=>p.id===id);
+    if(!selected) {renderHomeProjects();throw new Error('El proyecto ya no está disponible en este navegador.');}
+    current=selected;resetView();render();await refreshProjectFileState(current);
+  },
   'new-project':()=>projectDialog(), 'edit-project':()=>projectDialog(true),
-  'demo':async()=>{const p=demoProject();const saved=await saveProject(p);projects.push(saved);current=saved;resetView();render();},
+  'demo':async()=>{const p=demoProject();const saved=await saveProject(p);projects.push(saved);syncChannel?.postMessage({ projectId: saved.id, updatedAt: saved.updatedAt });current=saved;resetView();render();},
   'close-dialog':()=>dialog.close(),
   'undo':undoLastAction,
   'import-document':importDocument, 'paste-document':pasteDocument,
@@ -1037,13 +1079,27 @@ document.addEventListener('click',async event=>{
   event.preventDefault();
   try {
     if(saving || mapOrganizing) throw new Error('Espera a que termine el guardado o la organización antes de cambiar de tarea.');
-    if(target.dataset.tab) {tab=target.dataset.tab;render();window.scrollTo(0,0);return;}
+    if(target.dataset.tab) {
+      if (target.dataset.tab === tab) return;
+      if (!confirmDiscardCoding()) return;
+      selection=null;tab=target.dataset.tab;render();window.scrollTo(0,0);if(syncPending) await refreshSyncedProject();return;
+    }
+    const action = target.dataset.action;
+    if (action === 'select-document' && target.dataset.id === docId) return;
+    if (['home','select-document','code-quotes','go-book','new-project','restore','import-document','paste-document','delete-document','edit-project','undo'].includes(action) && !confirmDiscardCoding()) return;
+    if (action === 'new-code' && hasCodingFields() && !window.confirm('Los códigos y el memo en preparación no se guardarán al crear un código. ¿Quieres continuar?')) return;
+    if (action === 'code-quotes' || action === 'go-book') selection=null;
     await actions[target.dataset.action]?.(target.dataset.id);
+    if (syncPending) await refreshSyncedProject();
   } catch(error) {report(error);}
 });
 document.addEventListener('change',event=>{
   if(event.target.closest('form') && !event.target.closest('dialog')) dirtyForm=true;
-  if(event.target.id==='project-select') {current=projects.find(p=>p.id===event.target.value);resetView();render();refreshProjectFileState(current).catch(report);}
+  if(event.target.id==='project-select') {
+    if (saving || mapOrganizing) {event.target.value=current.id;notify('Espera a que termine el guardado o la organización antes de cambiar de proyecto.', true);return;}
+    if (!confirmDiscardCoding()) {event.target.value=current.id;return;}
+    current=projects.find(p=>p.id===event.target.value);resetView();render();refreshProjectFileState(current).then(() => refreshSyncedProject()).catch(report);
+  }
   if(event.target.id==='quote-filter') {quoteFilter=event.target.value;render();}
   if(event.target.id==='category-filter') {categoryFilter=event.target.value;render();}
   if(event.target.id==='research-filter') {researchFilter=event.target.value;render();}
@@ -1072,14 +1128,13 @@ function refreshSearch(id) {
 window.addEventListener('error',event=>report(event.error || new Error(event.message)));
 window.addEventListener('unhandledrejection',event=>{event.preventDefault();report(event.reason);});
 window.addEventListener('beforeunload',event=>{
-  if(saving) {event.preventDefault();event.returnValue='';}
+  if(saving || hasCodingDraft()) {event.preventDefault();event.returnValue='';}
 });
 async function start() {
   try {
     await openDB();
     projects=validateProjects(await listProjects());
-    projects.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-    current=projects[0];render();
+    current=undefined;render();
     if (incompatibleProjects.length) notify('Hay proyectos locales incompatibles. No se borraron; descarga una copia de recuperación.', true);
     await Promise.all(projects.map(project => refreshProjectFileState(project).catch(report)));
     if (navigator.storage?.persist) navigator.storage.persist().catch(error => console.error('No se pudo solicitar almacenamiento persistente:', error));
@@ -1139,8 +1194,24 @@ async function refreshSyncedProject() {
   try {
     const refreshed = validateProjects(await listProjects());
     if (!popupMapId) projects = refreshed;
+    if (!current && !popupMapId) {
+      renderHomeProjects();
+      const recovery = document.querySelector('#home-recovery');
+      if (recovery) recovery.innerHTML = incompatibleRecovery();
+      return;
+    }
+    if (current?.id !== id) return;
+    const projectSelect = document.querySelector('#project-select');
+    if (projectSelect) projectSelect.innerHTML = options(projects, current.id);
     const updated = refreshed.find(p => p.id === id);
     if (!updated || updated.updatedAt === current?.updatedAt) return;
+    if (hasCodingDraft()) {
+      syncPending = true;
+      if (!syncDraftNotice) notify('El proyecto cambió en otra pestaña. Tu borrador permanece aquí; guarda una copia de lo que necesites y descártalo antes de actualizar.', true);
+      syncDraftNotice = true;
+      return;
+    }
+    syncDraftNotice = false;
     current = validateProject(updated);
     await refreshProjectFileState(current);
     undoSnapshot = undefined;
@@ -1152,7 +1223,7 @@ async function refreshSyncedProject() {
 dialog.addEventListener('close', refreshSyncedProject);
 syncChannel?.addEventListener('message', event => {
   const id = popupMapId ? popupProjectId : current?.id;
-  if (!current || !event.data?.projectId) return;
+  if (!event.data?.projectId) return;
   if (popupMapId && event.data.projectId !== id) return;
   if (event.data.projectId === id && event.data.updatedAt === current.updatedAt) return;
   syncPending = true;

@@ -17,6 +17,7 @@ test('delete document and category while preserving their remaining links',async
   await dialog.getByRole('button',{name:'Eliminar categoría'}).click();
   await expect(page.getByText('Sin categoría → Coordinación informal')).toBeVisible();
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
   await expect(page.getByText('Sin categoría → Coordinación informal')).toBeVisible();
 });
@@ -58,6 +59,7 @@ test('merge new and existing destinations and retain result after reload',async(
   await dialog.getByRole('button',{name:'Fusionar códigos'}).click();
   await expect(page.locator('#workspace').getByText('Código integrado',{exact:true})).toHaveCount(0);
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await page.getByRole('button',{name:'Libro de códigos',exact:false}).first().click();
   await expect(page.getByText('Código C',{exact:true})).toBeVisible();
 });
@@ -79,7 +81,8 @@ test('the welcome page shows the running version and opens accessible release no
   await page.keyboard.press('Enter');
   const currentEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:`Versión ${version} En uso`,exact:true})});
   await expect(currentEntry.getByRole('heading')).toBeVisible();
-  await expect(currentEntry).toContainText('feedback de pilotaje');
+  await expect(currentEntry).toContainText('proyecto modificado');
+  await expect(notes.getByRole('heading',{name:'Versión 1.0.4',exact:true})).toBeVisible();
   const searchEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:'Versión 1.0.3',exact:true})});
   await expect(searchEntry).toContainText('Busca códigos');
   await expect(searchEntry).toContainText('el lector conserva su posición');
@@ -141,6 +144,7 @@ test('manual workflow, traceability, focused prompt, map, backup and persistence
   await expect(page.getByText('Distinción revisada por la investigadora.',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Ver en contexto ↗'}).last().click();
   await expect(page.locator('#selection-preview blockquote')).toContainText('Cuando cambia el equipo');
+  page.once('dialog', dialog=>dialog.accept());
   await page.getByRole('button',{name:'Prompts sin API',exact:false}).first().click();
   await page.getByLabel('Usar originales en IA externa: excluir texto del corpus').uncheck();
   await page.getByLabel('Consulta focalizada (opcional si seleccionas preguntas)').fill('¿Qué sucede cuando cambia el equipo?');
@@ -161,6 +165,7 @@ test('manual workflow, traceability, focused prompt, map, backup and persistence
   expect(download.suggestedFilename()).toMatch(/\.json$/);
   const backupPath=await download.path();
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Mi primer análisis'})).toBeVisible();
   const chooserPromise=page.waitForEvent('filechooser');
   await page.getByRole('button',{name:'Restaurar respaldo',exact:true}).click();
@@ -288,6 +293,7 @@ test('concurrent tabs cannot silently overwrite a project',async({page,context})
   await page.getByRole('button',{name:'Explorar un ejemplo'}).click();
   const second=await context.newPage();
   await second.goto('/');
+  await second.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await second.getByRole('button',{name:'Ajustes',exact:true}).click();
   await second.getByLabel('Nombre del proyecto').fill('Nombre obsoleto');
   await page.getByRole('button',{name:'Ajustes',exact:true}).click();
@@ -296,6 +302,7 @@ test('concurrent tabs cannot silently overwrite a project',async({page,context})
   await second.getByRole('button',{name:'Guardar ajustes'}).click();
   await expect(second.locator('.form-error')).toContainText('otra pestaña');
   await second.reload();
+  await second.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await expect(second.getByRole('heading',{name:'Nombre guardado en la primera pestaña'})).toBeVisible();
 });
 

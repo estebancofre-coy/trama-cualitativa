@@ -84,6 +84,7 @@ test('local project file saves changes, detects external edits and can be restor
   const initial = JSON.parse(await readProjectFile());
   expect(initial.name).toBe('Mi primer análisis');
   await page.reload();
+  await page.getByRole('button', { name:'Abrir proyecto', exact:true }).click();
   await expect(page.locator('#save-state')).toContainText('Guardado en navegador y archivo');
   await page.getByRole('button', { name:'Libro de códigos', exact:true }).click();
   await page.getByRole('button', { name:'+ Categoría', exact:true }).click();
@@ -149,6 +150,7 @@ test('project file follows changes from another window', async ({ page, context 
   await expect(page.locator('#save-state')).toContainText('Guardado en navegador y archivo');
   const second = await context.newPage();
   await second.goto('https://trama-local.test/');
+  await second.getByRole('button', { name:'Abrir proyecto', exact:true }).click();
   await second.getByRole('button', { name:'Libro de códigos', exact:true }).click();
   await second.getByRole('button', { name:'+ Categoría', exact:true }).click();
   await second.getByLabel('Nombre', { exact:true }).fill('Desde otra ventana');
@@ -183,6 +185,7 @@ test('a frozen clock cannot hide concurrent edits or an undo from the file revis
 
   const other = await context.newPage();
   await other.goto('https://trama-local.test/');
+  await other.getByRole('button', { name:'Abrir proyecto', exact:true }).click();
   await other.getByRole('button', { name:'Libro de códigos', exact:true }).click();
   await other.getByRole('button', { name:'+ Categoría', exact:true }).click();
   await other.getByLabel('Nombre', { exact:true }).fill('Edición atrasada');
@@ -258,6 +261,7 @@ test('an incompatible local record does not hide valid projects and can be saved
     };
   }));
   await page.reload();
+  await page.getByRole('button', { name:'Abrir proyecto', exact:true }).click();
   await expect(page.getByRole('heading', { name:'Mi primer análisis' })).toBeVisible();
   await expect(page.locator('.rail-bottom')).toContainText('1 proyecto(s) incompatibles');
   const pending = page.waitForEvent('download');

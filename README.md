@@ -14,6 +14,10 @@ En la portada, junto al nombre de TRAMA-QDA, puedes consultar la versión de la 
 
 La URL pública utiliza almacenamiento local en el navegador. No existe variante con Google Drive, Sheets ni ninguna otra nube.
 
+Al iniciar se muestra la portada: el proyecto modificado más recientemente se destaca y los demás aparecen en una lista. Abre uno, crea un proyecto o restaura un respaldo JSON o `.trama` como copia independiente. Las entrevistas se importan dentro del proyecto.
+
+Si hay una selección o codificación sin guardar, la aplicación advierte antes de cambiar de tarea, documento o proyecto. Cancelar conserva el borrador; confirmarlo lo descarta. Guardar la cita conserva la evidencia en el navegador, pero no crea un respaldo descargado.
+
 ### Feedback de pilotaje
 
 En la portada, **Escribir feedback** permite registrar una sugerencia, problema, experiencia o mejora solicitada previamente. Describe solo lo necesario; puedes indicar un seudónimo o código, la función, el resultado y el estado que declaras. No incluyas nombres, contactos ni datos o citas de investigaciones. Para una experiencia retrospectiva, selecciona **Retrospectiva** y escribe el período o la versión si los recuerdas; déjalos vacíos si no los recuerdas. La fecha real de creación y la versión de envío se registran por separado. Vincular una novedad conserva una copia del cambio, pero no demuestra que el feedback haya causado la mejora ni acredita resultados de uso.

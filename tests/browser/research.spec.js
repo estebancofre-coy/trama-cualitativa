@@ -36,6 +36,7 @@ test('select research questions and objectives independently of selected corpus 
   expect(text).not.toContain('Cuando cambia el equipo');
   expect(text).toContain('GLOBAL para toda esta solicitud');
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await page.getByRole('button',{name:'Ajustes',exact:true}).click();
   await expect(page.getByLabel('Banco de preguntas (una por línea)')).toContainText('PREGUNTA QUE NO SE INCLUYE');
 });
@@ -100,6 +101,7 @@ test('external prompt exports three formats and JSON review accepts or rejects w
   expect(quote.codeIds).toContain(applied.appliedCodeId);
   expect(saved.documents[0].text.slice(quote.start,quote.end)).toBe(quote.text);
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await page.getByRole('button',{name:/Revisión externa/}).click();
   await expect(page.locator('.review-batch')).toContainText('Aceptada');
   await expect(page.locator('.review-batch')).toContainText('Rechazada');

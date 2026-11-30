@@ -87,6 +87,7 @@ test('buscar texto mantiene el orden y el formulario; guardar mantiene posición
   await expect(page.locator('#transcript p[data-start]').nth(55).locator('mark')).toHaveText('Párrafo 56: contenido ficticio para analizar y codificar.');
   await expect(page.locator('#selection-preview')).toContainText('Selecciona texto');
   await page.reload();
+  await page.getByRole('button',{name:'Abrir proyecto',exact:true}).click();
   await expect(page.locator('#transcript p[data-start]').nth(55).locator('mark')).toBeVisible();
 });
 
