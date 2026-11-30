@@ -1,5 +1,12 @@
 export const releaseNotes = [
   {
+    version: '1.0.4',
+    changes: [
+      'En la portada puedes registrar feedback de pilotaje actual o retrospectivo, vincularlo opcionalmente a una novedad y adjuntar imágenes elegidas manualmente.',
+      'Los reportes se guardan aparte de los proyectos; puedes exportarlos en JSON o CSV e importar JSON para consolidarlos sin sobrescribir conflictos.',
+    ],
+  },
+  {
     version: '1.0.3',
     changes: [
       'Busca códigos por nombre o jerarquía en el libro y por nombre en el inspector de codificación. Los códigos seleccionados se conservan aunque el filtro los oculte; la búsqueda no limita la exportación del libro.',

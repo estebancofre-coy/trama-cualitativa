@@ -7,14 +7,39 @@ function requestResult(request) {
   });
 }
 export async function openDB() {
-  const request = indexedDB.open('trama-cualitativa', 3);
+  const request = indexedDB.open('trama-cualitativa', 4);
   request.onupgradeneeded = () => {
     if (!request.result.objectStoreNames.contains('projects')) request.result.createObjectStore('projects', { keyPath: 'id' });
     if (!request.result.objectStoreNames.contains('pending')) request.result.createObjectStore('pending', { keyPath: 'id' });
     if (!request.result.objectStoreNames.contains('projectFiles')) request.result.createObjectStore('projectFiles', { keyPath: 'id' });
+    if (!request.result.objectStoreNames.contains('feedback')) request.result.createObjectStore('feedback', { keyPath: 'id' });
   };
   db = await requestResult(request);
   db.onversionchange = () => db.close();
+}
+export async function listFeedback() {
+  return requestResult(db.transaction('feedback').objectStore('feedback').getAll());
+}
+export async function changeFeedback(operation) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('feedback', 'readwrite');
+    const store = tx.objectStore('feedback');
+    let result, failure;
+    const read = store.getAll();
+    read.onsuccess = () => {
+      try {
+        result = operation(read.result);
+        for (const id of result.remove || []) store.delete(id);
+        for (const record of result.put || []) store.put(record);
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(failure || tx.error);
+    tx.onabort = () => reject(failure || tx.error || new Error('No se pudo completar la operación de feedback.'));
+  });
 }
 export async function listProjects() {
   return requestResult(db.transaction('projects').objectStore('projects').getAll());

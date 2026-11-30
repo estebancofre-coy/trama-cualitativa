@@ -323,6 +323,24 @@ dialog footer { border-top: 1px solid var(--line); display: flex; justify-conten
 .welcome .actions { margin-bottom: 20px; gap: 12px; }
 .welcome .actions button { min-height: 44px; padding: 12px 20px; font-size: 14px; }
 .welcome [data-offline-state] { color: var(--muted); font-size: 13px; margin-top: 20px; }
+.feedback-section { margin-top: 45px; padding: 25px; border: 1px solid var(--line); background: var(--paper); }
+.feedback-section > p { max-width: 90ch; font-size: 13px; color: var(--muted); }
+.feedback-section > p strong { color: var(--ink); }
+.feedback-section .actions { margin-bottom: 0; }
+.feedback-message { min-height: 1.5em; margin: 12px 0; }
+.feedback-message.error, .feedback-error { color: var(--error); }
+.feedback-form { display: grid; gap: 16px; max-width: 900px; padding: 20px 0; }
+.feedback-form h3, .feedback-form p { margin: 0; }
+.feedback-grid, .feedback-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.feedback-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 24px 0; }
+.feedback-record { padding: 18px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 20px; }
+.feedback-record p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.feedback-record summary { cursor: pointer; font-size: 13px; }
+.feedback-record .actions { align-self: flex-start; flex-wrap: nowrap; }
+.feedback-images { display: flex; flex-wrap: wrap; gap: 12px; }
+.feedback-image { width: 180px; }
+.feedback-image img { display: block; max-width: 100%; max-height: 140px; object-fit: contain; }
+.feedback-image p { overflow-wrap: anywhere; font-size: 12px; }
 .trace-preview { border: 1px solid var(--line); background: white; border-radius: 5px; padding: 35px; }
 .trace-preview h2 { font-size: 17px; margin-bottom: 28px; color: var(--ink); font-weight: 650; }
 .trace-preview ol { padding-left: 24px; margin: 0; }

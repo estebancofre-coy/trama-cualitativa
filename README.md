@@ -14,6 +14,16 @@ En la portada, junto al nombre de TRAMA-QDA, puedes consultar la versión de la 
 
 La URL pública utiliza almacenamiento local en el navegador. No existe variante con Google Drive, Sheets ni ninguna otra nube.
 
+### Feedback de pilotaje
+
+En la portada, **Escribir feedback** permite registrar una sugerencia, problema, experiencia o mejora solicitada previamente. Describe solo lo necesario; puedes indicar un seudónimo o código, la función, el resultado y el estado que declaras. No incluyas nombres, contactos ni datos o citas de investigaciones. Para una experiencia retrospectiva, selecciona **Retrospectiva** y escribe el período o la versión si los recuerdas; déjalos vacíos si no los recuerdas. La fecha real de creación y la versión de envío se registran por separado. Vincular una novedad conserva una copia del cambio, pero no demuestra que el feedback haya causado la mejora ni acredita resultados de uso.
+
+Puedes elegir manualmente hasta tres imágenes PNG, JPEG o WebP (2 MB por archivo original, 1 MB por imagen preparada, máximo 4096 píxeles por lado y 16 megapíxeles). Antes de adjuntarlas, recorta u oculta nombres, entrevistas, citas y datos sensibles: la aplicación no anonimiza su contenido. Se convierten localmente a PNG sin metadatos originales. No se hacen capturas automáticas. Revisa las vistas previas antes de guardar.
+
+El feedback se almacena aparte de los proyectos, exclusivamente en este navegador; no se envía automáticamente. Puedes editar los reportes creados aquí y eliminar cualquier copia local, incluso si fue importada. **Exportar JSON** incluye las imágenes y permite respaldar o consolidar los reportes en otro navegador mediante **Importar feedback JSON**; el CSV sirve para tabular y solo indica cantidad y nombres genéricos de imágenes, sin sus archivos. La importación omite duplicados idénticos y cancela el archivo completo si encuentra un mismo ID con contenido diferente; conserva ambos archivos y revisa el conflicto. Se admiten hasta 500 reportes y 20 MB de datos serializados en total; el JSON importado admite hasta 32 MB. Los archivos exportados no están cifrados: comparte y conserva las copias de forma segura.
+
+Los respaldos de proyectos JSON y `.trama` no contienen feedback, ni los respaldos de feedback incluyen automáticamente proyectos o corpus. Borrar datos del sitio, el modo privado, el desalojo del navegador, perder el equipo o cambiar de navegador pueden eliminar los reportes: descarga regularmente su JSON por separado.
+
 1. Crea un proyecto o explora el ejemplo ficticio.
 2. Importa DOCX / TXT UTF-8 o pega una entrevista.
 3. Crea códigos con definiciones y criterios, categorías y códigos padres.
