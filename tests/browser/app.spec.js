@@ -79,8 +79,10 @@ test('the welcome page shows the running version and opens accessible release no
   await page.keyboard.press('Enter');
   const currentEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:`Versión ${version} En uso`,exact:true})});
   await expect(currentEntry.getByRole('heading')).toBeVisible();
-  await expect(currentEntry).toContainText('Busca códigos');
-  await expect(currentEntry).toContainText('el lector conserva su posición');
+  await expect(currentEntry).toContainText('feedback de pilotaje');
+  const searchEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:'Versión 1.0.3',exact:true})});
+  await expect(searchEntry).toContainText('Busca códigos');
+  await expect(searchEntry).toContainText('el lector conserva su posición');
   const previousEntry=notes.locator('section').filter({has:page.getByRole('heading',{name:'Versión 1.0.2',exact:true})});
   await expect(previousEntry).toContainText('fusionar dos o más códigos');
   await expect(previousEntry).toContainText('eliminar una entrevista');

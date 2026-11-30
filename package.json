@@ -1,6 +1,6 @@
 {
   "name": "trama-cualitativa",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "dev:local": "vite --host 127.0.0.1 --port 4174 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/domain.test.js",
+    "test": "node --test tests/domain.test.js tests/feedback.test.js",
     "test:e2e": "playwright test",
     "test:local": "npm run build && node --test tests/offline.test.js && playwright test --config tests/playwright-local.config.js"
   },
