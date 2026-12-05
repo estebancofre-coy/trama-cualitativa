@@ -24,6 +24,7 @@ test('inicio permite retomar el proyecto modificado y elegir los demás', async 
   await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
   await page.getByLabel('Pregunta u objetivo de investigación').fill('Pregunta sintética');
   await page.locator('#dialog').getByRole('button', { name: 'Guardar ajustes' }).click();
+  await expect(page.locator('#dialog')).toBeHidden();
   await page.reload();
   await expect(page.locator('.recent-project')).toContainText('Proyecto A');
   await expect(page.locator('.home-project-list')).toContainText('Proyecto B');
